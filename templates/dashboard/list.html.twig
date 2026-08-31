@@ -1,0 +1,173 @@
+﻿{% extends 'base.html.twig' %}
+{% block title %}{{ 'list.title'|trans }} — LEAR Dashboard{% endblock %}
+{% block page_title %}{{ 'list.page_title'|trans }}{% endblock %}
+
+{% block topbar_actions %}
+  {% if sessions is not empty %}
+  <form method="POST" action="{{ path('app_dashboard_delete_all') }}" id="deleteAllForm">
+    <input type="hidden" name="_token" value="{{ csrf_token('delete_all_sessions') }}">
+    <button type="button" class="btn-danger-outline" onclick="confirmDeleteAll()">
+      <i class="fa-solid fa-trash-can"></i> {{ 'list.delete_all'|trans }}
+    </button>
+  </form>
+  {% endif %}
+  <a href="{{ path('app_import') }}" class="btn-topbar">
+    <i class="fa-solid fa-plus"></i> {{ 'home.new_analysis'|trans }}
+  </a>
+{% endblock %}
+
+{% block content %}
+<div class="section-header">
+  <h2><i class="fa-solid fa-clock-rotate-left"></i> {{ 'list.page_title'|trans }}</h2>
+  <p>{{ 'list.saved_count'|trans({'%count%': sessions|length + localSessions|length}) }}</p>
+</div>
+
+{% if sessions is not empty or localSessions is not empty %}
+<div class="sessions-grid">
+
+  {# ── Sessions base de données ── #}
+  {% for session in sessions %}
+  <div class="session-card {{ session.status }}">
+    <div class="session-header">
+      <span class="session-status status-{{ session.status }}">
+        <i class="fa-solid fa-{{ session.status == 'done' ? 'circle-check' : (session.status == 'error' ? 'circle-exclamation' : 'spinner fa-spin') }}"></i>
+        {{ ('home.status.' ~ session.status)|trans }}
+      </span>
+      <span class="session-id">#{{ session.id }}</span>
+      <span class="session-date">
+        <i class="fa-solid fa-calendar fa-xs"></i>
+        {{ session.createdAt|date('d/m/Y H:i') }}
+      </span>
+    </div>
+    <div class="session-files">
+      {% for file in session.excelFiles %}
+        <div class="session-file">
+          <i class="fa-solid fa-file-excel"></i>
+          <span>{{ file.originalName }}</span>
+          <small>{{ 'home.rows'|trans({'%count%': file.rowCount}) }}</small>
+        </div>
+      {% endfor %}
+    </div>
+    {% if session.summary %}
+    <p class="session-summary">{{ session.summary|slice(0, 100) }}…</p>
+    {% endif %}
+    <div class="session-actions">
+      {% if session.status == 'done' %}
+      <a href="{{ path('app_dashboard', {id: session.id}) }}" class="btn-session-view">
+        <i class="fa-solid fa-eye"></i> {{ 'common.view'|trans }}
+      </a>
+      {% endif %}
+      <form method="POST" action="{{ path('app_dashboard_delete', {id: session.id}) }}" class="delete-form" data-id="{{ session.id }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('delete_session_' ~ session.id) }}">
+        <button type="button" class="btn-session-delete"
+                onclick="confirmDelete(this.closest('form'), {{ session.id }})">
+          <i class="fa-solid fa-trash"></i> {{ 'common.delete'|trans }}
+        </button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+
+  {# ── Sessions locales (hors-ligne) ── #}
+  {% for ls in localSessions %}
+  <div class="session-card done" style="border-left-color:#F57C00">
+    <div class="session-header">
+      <span class="session-status" style="background:#FFF3E0;color:#E65100">
+        <i class="fa-solid fa-wifi-slash"></i> {{ 'list.offline'|trans }}
+      </span>
+      <span class="session-id" style="background:#FFF3E0;color:#E65100">LOCAL</span>
+      <span class="session-date">
+        <i class="fa-solid fa-calendar fa-xs"></i>
+        {{ ls.createdAt }}
+      </span>
+    </div>
+    <div class="session-files">
+      <div class="session-file">
+        <i class="fa-solid fa-file-excel"></i>
+        <span>{{ ls.fileName }}</span>
+        <small>{{ 'list.processes_count'|trans({'%count%': ls.analysis.processes|length}) }}</small>
+      </div>
+    </div>
+    {% if ls.analysis.summary is defined %}
+    <p class="session-summary">{{ ls.analysis.summary|slice(0, 100) }}…</p>
+    {% endif %}
+    <div class="session-actions">
+      <a href="{{ path('app_dashboard_local', {token: ls.token}) }}" class="btn-session-view">
+        <i class="fa-solid fa-eye"></i> {{ 'common.view'|trans }}
+      </a>
+      <form method="POST" action="{{ path('app_dashboard_delete_local', {token: ls.token}) }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('delete_local_' ~ ls.token) }}">
+        <button type="button" class="btn-session-delete"
+                onclick="confirmDelete(this.closest('form'), '{{ ls.token|slice(0,8) }}…')">
+          <i class="fa-solid fa-trash"></i> {{ 'common.delete'|trans }}
+        </button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+
+</div>
+{% else %}
+<div class="empty-state">
+  <i class="fa-solid fa-chart-pie"></i>
+  <p>{{ 'list.no_saved'|trans }}</p>
+  <a href="{{ path('app_import') }}" class="btn-analyze mt-3">
+    <i class="fa-solid fa-upload"></i> {{ 'list.import_file'|trans }}
+  </a>
+</div>
+{% endif %}
+
+{# ── Modal de confirmation ── #}
+<div class="confirm-overlay" id="confirmOverlay" hidden>
+  <div class="confirm-box">
+    <div class="confirm-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+    <h3 id="confirmTitle">{{ 'list.confirm_delete_title'|trans }}</h3>
+    <p id="confirmMsg">{{ 'list.confirm_delete_msg'|trans }}</p>
+    <div class="confirm-actions">
+      <button class="btn-confirm-cancel" onclick="closeConfirm()">{{ 'common.cancel'|trans }}</button>
+      <button class="btn-confirm-ok" id="confirmOkBtn">{{ 'common.delete'|trans }}</button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block javascripts %}
+<script>
+  var LIST_I18N = {
+    deleteOne:       {{ 'list.js.delete_one'|trans|json_encode|raw }},
+    deleteOneMsg:    {{ 'list.js.delete_one_msg'|trans|json_encode|raw }},
+    deleteAllTitle:  {{ 'list.js.delete_all_title'|trans|json_encode|raw }},
+    deleteAllMsg:    {{ 'list.js.delete_all_msg'|trans|json_encode|raw }}
+  };
+
+  var pendingForm = null;
+
+  function confirmDelete(form, id) {
+    pendingForm = form;
+    document.getElementById('confirmTitle').textContent = LIST_I18N.deleteOne + id;
+    document.getElementById('confirmMsg').textContent   = LIST_I18N.deleteOneMsg;
+    document.getElementById('confirmOkBtn').onclick     = function() { pendingForm.submit(); };
+    document.getElementById('confirmOverlay').removeAttribute('hidden');
+  }
+
+  function confirmDeleteAll() {
+    pendingForm = document.getElementById('deleteAllForm');
+    document.getElementById('confirmTitle').textContent = LIST_I18N.deleteAllTitle;
+    document.getElementById('confirmMsg').textContent   = LIST_I18N.deleteAllMsg;
+    document.getElementById('confirmOkBtn').onclick     = function() { pendingForm.submit(); };
+    document.getElementById('confirmOverlay').removeAttribute('hidden');
+  }
+
+  function closeConfirm() {
+    document.getElementById('confirmOverlay').setAttribute('hidden', '');
+    pendingForm = null;
+  }
+
+  // Ferme en cliquant sur le fond
+  document.getElementById('confirmOverlay')?.addEventListener('click', function(e) {
+    if (e.target === this) closeConfirm();
+  });
+</script>
+{% endblock %}
+

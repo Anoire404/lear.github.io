@@ -1,0 +1,3316 @@
+{% extends 'base.html.twig' %}
+{% block title %}{{ 'nav.capacity_planning'|trans }} — LEAR{% endblock %}
+{% block page_title %}{{ 'nav.capacity_planning'|trans }}{% endblock %}
+
+{% block topbar_actions %}
+  <div class="topbar-btn-group">
+    <button class="btn-topbar-secondary" id="exportMatrixExcel" title="{{ 'cap.export_matrix_title'|trans }}">
+      <i class="fa-solid fa-file-excel"></i> <span>{{ 'cap.export_matrix'|trans }}</span>
+    </button>
+    <button class="btn-topbar-secondary" id="exportPdf" title="{{ 'cap.export_pdf_title'|trans }}">
+      <i class="fa-solid fa-file-pdf"></i> <span>PDF</span>
+    </button>
+    <a href="{{ path('capacity_import') }}" class="btn-topbar" id="btnReimporter"
+       onclick="return confirm({{ 'cap.confirm_reimport'|trans|json_encode|raw }})">
+      <i class="fa-solid fa-file-import"></i> <span>{{ 'cap.reimport'|trans }}</span>
+    </a>
+  </div>
+{% endblock %}
+
+{% block content %}
+
+{# ── Prépare les stats globales par processus ── #}
+{% set processList = [] %}
+{% for process, weeks_data in results %}
+  {% set nbOk  = 0 %}
+  {% set nbDep = 0 %}
+  {% set maxTaux = 0 %}
+  {% set totalH  = 0 %}
+  {% set totalPieces = 0 %}
+  {% set firstWeekData = weeks_data|first %}
+  {% for week, data in weeks_data %}
+    {% if data.statut == 'OK' %}{% set nbOk = nbOk + 1 %}{% else %}{% set nbDep = nbDep + 1 %}{% endif %}
+    {% if data.taux > maxTaux %}{% set maxTaux = data.taux %}{% endif %}
+    {% set totalH = totalH + data.heures %}
+    {% set totalPieces = totalPieces + data.pieces %}
+  {% endfor %}
+  {% set processList = processList|merge([{
+    name:        process,
+    work_ctr:    firstWeekData.work_ctr|default(''),
+    nb_machines: firstWeekData.nb_machines|default(1),
+    nb_employees: firstWeekData.nb_employees|default(15),
+    emp_per_machine: firstWeekData.emp_per_machine|default(1),
+    capacite:    firstWeekData.capacite|default(capaciteHebdo),
+    nbOk:        nbOk,
+    nbDep:       nbDep,
+    nbWeeks:     weeks_data|length,
+    maxTaux:     maxTaux,
+    totalH:      totalH,
+    totalPieces: totalPieces,
+    statut:      nbDep > 0 ? 'DEPASSEMENT' : 'OK'
+  }]) %}
+{% endfor %}
+
+{# ── En-tête & Formule ── #}
+<div class="dash-header mb-3">
+  <div class="dash-header-left">
+    <div class="lear-logo-inline">
+      <div class="lear-circle-sm"><span>L</span></div>
+      <div>
+        <strong>LEAR<sup>®</sup> CORPORATION</strong>
+        <span>{{ 'cap.header_subtitle'|trans }}</span>
+      </div>
+    </div>
+  </div>
+  <div class="dash-header-right">
+    <div class="dash-meta"><i class="fa-solid fa-boxes-stacked"></i> {{ plantTotals.total_articles|default(ediCount)|number_format }} {{ 'common.articles'|trans }}</div>
+    <div class="dash-meta"><i class="fa-solid fa-gears"></i> {{ routingCount|number_format }} routing</div>
+    <div class="dash-meta"><i class="fa-solid fa-calendar-week"></i> {{ 'cap.weeks_count'|trans({'%count%': weeks|length}) }}</div>
+    <div class="dash-meta formula-inline">
+      <i class="fa-solid fa-calculator"></i>
+      <strong>{{ 'cap.hours_formula'|trans }}</strong>
+    </div>
+  </div>
+</div>
+
+{# ── Les 5 KPIs Principaux + Statuts Usine (Section 7 du schéma) ── #}
+<div class="kpi-grid mb-3">
+  {# 1. Articles EDI #}
+  <div class="kpi-card" style="border-top:3px solid #1A3A5C">
+    <div class="kpi-icon" style="color:#1A3A5C"><i class="fa-solid fa-boxes-stacked"></i></div>
+    <div class="kpi-value" style="color:#1A3A5C">{{ plantTotals.total_articles|default(ediCount)|number_format }}</div>
+    <div class="kpi-label">{{ 'cap.kpi.articles_edi'|trans }}</div><div class="kpi-unit">{{ 'revenue.kpi.references'|trans }}</div>
+  </div>
+
+  {# 2. Weeks #}
+  <div class="kpi-card" style="border-top:3px solid #2E7D32">
+    <div class="kpi-icon" style="color:#2E7D32"><i class="fa-solid fa-calendar-week"></i></div>
+    <div class="kpi-value" style="color:#2E7D32">{{ weeks|length }}</div>
+    <div class="kpi-label">{{ 'cap.kpi.weeks'|trans }}</div><div class="kpi-unit">{{ 'cap.kpi.analyzed'|trans }}</div>
+  </div>
+
+  {# 3. Process #}
+  <div class="kpi-card" style="border-top:3px solid #6C3FA0">
+    <div class="kpi-icon" style="color:#6C3FA0"><i class="fa-solid fa-industry"></i></div>
+    <div class="kpi-value" style="color:#6C3FA0">{{ processList|length }}</div>
+    <div class="kpi-label">{{ 'cap.kpi.processes'|trans }}</div><div class="kpi-unit">{{ 'cap.kpi.production_lines'|trans }}</div>
+  </div>
+
+  {# 4. Total parts #}
+  <div class="kpi-card" style="border-top:3px solid #1565C0">
+    <div class="kpi-icon" style="color:#1565C0"><i class="fa-solid fa-shapes"></i></div>
+    <div class="kpi-value" style="color:#1565C0">{{ (plantTotals.grand_total_pieces|default(0))|lnum }}</div>
+    <div class="kpi-label">{{ 'cap.kpi.total_parts'|trans }}</div><div class="kpi-unit">{{ 'cap.kpi.total_volume'|trans }}</div>
+  </div>
+
+  {# 5. Total hours #}
+  <div class="kpi-card" style="border-top:3px solid #D0021B">
+    <div class="kpi-icon" style="color:#D0021B"><i class="fa-solid fa-clock"></i></div>
+    <div class="kpi-value" style="color:#D0021B">{{ (plantTotals.grand_total_hours|default(0))|lnum(1) }}</div>
+    <div class="kpi-label">{{ 'cap.kpi.total_hours'|trans }}</div><div class="kpi-unit">{{ 'cap.kpi.h_manufacturing'|trans }}</div>
+  </div>
+
+  {# Overloads #}
+  <div class="kpi-card" style="border-top:3px solid #E65100">
+    <div class="kpi-icon" style="color:#E65100"><i class="fa-solid fa-triangle-exclamation"></i></div>
+    <div class="kpi-value" style="color:#E65100">{{ processList|filter(p => p.statut == 'DEPASSEMENT')|length }}</div>
+    <div class="kpi-label">{{ 'cap.kpi.overloads'|trans }}</div><div class="kpi-unit">{{ 'cap.kpi.overloaded_processes'|trans }}</div>
+  </div>
+</div>
+
+{# ── Segmented Control ── #}
+<div class="cap-view-switcher mb-3">
+  <div class="segmented-control">
+    <button class="segment-btn active" id="btnTabDetail" onclick="switchTab('detail')">
+      <i class="fa-solid fa-list-check"></i> <span>{{ 'cap.tabs.detail'|trans }}</span>
+    </button>
+    <button class="segment-btn" id="btnTabCharts" onclick="switchTab('charts')">
+      <i class="fa-solid fa-chart-line"></i> <span>{{ 'cap.tabs.charts'|trans }}</span>
+    </button>
+    <button class="segment-btn" id="btnTabSimulation" onclick="switchTab('simulation')">
+      <i class="fa-solid fa-sliders"></i> <span>{{ 'cap.tabs.simulation'|trans }}</span>
+      <span class="tab-badge-new">{{ 'cap.tabs.new'|trans }}</span>
+    </button>
+    <button class="segment-btn" id="btnTabWorkCenter" onclick="switchTab('workcenter')">
+      <i class="fa-solid fa-users-gear"></i> <span>Work Center</span>
+    </button>
+  </div>
+</div>
+
+{# ══════════════════════════════════════════════════════════════════════════ #}
+{#  ONGLET 1 : MATRICE GLOBALE (PIÈCES & HEURES - SECTION 6 DU DIAGRAMME)     #}
+{# ══════════════════════════════════════════════════════════════════════════ #}
+{# ── Global Matrix tab (hidden — button removed) ── #}
+<div class="cap-tab-content" id="tabContentMatrix" style="display:none">
+  <div class="cap-matrix-card">
+    <div class="cap-matrix-header">
+      <div class="matrix-header-title">
+        <i class="fa-solid fa-table-cells-large"></i>
+        <span>{{ 'cap.matrix.title'|trans }}</span>
+      </div>
+
+      <div class="matrix-header-controls">
+        {# Sélecteur de mode d'affichage de la matrice #}
+        <div class="matrix-mode-pills" id="matrixModeSelector">
+          <button type="button" class="mode-pill active" id="modeBtnMixed" onclick="setMatrixMode('mixed')" title="{{ 'cap.matrix.mode_mixed_title'|trans }}">
+            <i class="fa-solid fa-layer-group"></i> <span>{{ 'cap.matrix.mode_mixed'|trans }}</span>
+          </button>
+          <button type="button" class="mode-pill" id="modeBtnHours" onclick="setMatrixMode('hours')" title="{{ 'cap.matrix.mode_hours_title'|trans }}">
+            <i class="fa-solid fa-clock"></i> <span>{{ 'cap.matrix.mode_hours'|trans }}</span>
+          </button>
+          <button type="button" class="mode-pill" id="modeBtnPieces" onclick="setMatrixMode('pieces')" title="{{ 'cap.matrix.mode_pieces_title'|trans }}">
+            <i class="fa-solid fa-shapes"></i> <span>{{ 'cap.matrix.mode_pieces'|trans }}</span>
+          </button>
+        </div>
+
+        <div class="search-box">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input type="text" id="matrixSearch" placeholder="{{ 'cap.matrix.search_process'|trans }}" oninput="filterMatrixTable()">
+        </div>
+
+        <select id="matrixFilterStatut" class="cap-select" onchange="filterMatrixTable()">
+          <option value="">{{ 'cap.matrix.all_statuses'|trans }}</option>
+            <option value="OK">✅ {{ 'cap.matrix.within_capacity'|trans }}</option>
+            <option value="DEPASSEMENT">❌ {{ 'cap.matrix.overloads_only'|trans }}</option>
+        </select>
+
+        <button class="btn-icon-alt" onclick="exportMatrixToCsv()" title="{{ 'cap.matrix.download_csv_title'|trans }}">
+          <i class="fa-solid fa-file-csv"></i> <span>CSV</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="cap-table-responsive" id="matrixTableContainer">
+      <table class="cap-matrix-table mode-mixed" id="matrixTable">
+        <thead>
+          {# Ligne 1 d'en-tête (Groupes principaux) #}
+          <tr class="th-group-row">
+            <th class="col-sticky-1 th-num" rowspan="2">#</th>
+            <th class="col-sticky-2 th-proc" rowspan="2">{{ 'cap.matrix.process'|trans }}</th>
+            <th class="th-center th-mach col-hours-extra" rowspan="2"><i class="fa-solid fa-industry"></i> {{ 'cap.matrix.mach'|trans }}</th>
+            <th class="th-center th-cap col-hours-extra" rowspan="2"><i class="fa-solid fa-gauge"></i> {{ 'cap.matrix.cap_week'|trans }}</th>
+            {# Parts group #}
+            <th class="th-center th-group-pieces col-piece-group" colspan="{{ weeks|length + 1 }}">
+              <i class="fa-solid fa-shapes"></i> {{ 'cap.matrix.parts_qty'|trans }}
+            </th>
+            {# Hours group #}
+            <th class="th-center th-group-hours col-hour-group" colspan="{{ weeks|length + 1 }}">
+              <i class="fa-solid fa-clock"></i> {{ 'cap.matrix.hours_load'|trans }}
+            </th>
+            <th class="th-center th-status col-hours-extra" rowspan="2">{{ 'cap.matrix.status'|trans }}</th>
+          </tr>
+
+          {# Ligne 2 d'en-tête (Weeks détaillées) #}
+          <tr class="th-sub-row">
+            {# Colonnes Weeks Pièces #}
+            {% for week in weeks %}
+              <th class="th-center th-week-piece col-piece-group">
+                <div class="th-week-pill pill-piece">S{{ week }}</div>
+              </th>
+            {% endfor %}
+            <th class="th-center th-total-piece col-piece-group">
+              <div class="th-total-pill pill-total-piece">{{ 'cap.matrix.total_pcs'|trans }}</div>
+            </th>
+
+            {# Colonnes Weeks Heures #}
+            {% for week in weeks %}
+              <th class="th-center th-week-hour col-hour-group">
+                <div class="th-week-pill pill-hour">S{{ week }}</div>
+              </th>
+            {% endfor %}
+            <th class="th-center th-total-h col-hour-group">
+              <div class="th-total-pill pill-total-hour">{{ 'cap.matrix.total_hours'|trans }}</div>
+            </th>
+          </tr>
+        </thead>
+
+        <tbody id="matrixTableBody">
+          {% for p in processList %}
+            {% set weeksData = results[p.name]|default({}) %}
+            <tr class="matrix-row {{ loop.index % 2 == 0 ? 'row-even' : 'row-odd' }}"
+                data-process="{{ p.name|lower }}"
+                data-statut="{{ p.statut }}">
+              <td class="col-sticky-1 td-num">{{ loop.index }}</td>
+              <td class="col-sticky-2 td-proc">
+                <div class="proc-name-cell">
+                  <span class="proc-name-text" title="{{ p.name }}">{{ p.name }}</span>
+                  <span class="proc-wc-badge">{{ p.work_ctr }}</span>
+                </div>
+              </td>
+              <td class="th-center td-mach col-hours-extra">
+                <div class="mach-cell-wrap">
+                  <strong>{{ p.nb_machines }}</strong>
+                  <button class="btn-mach-edit" onclick="openEditMachines('{{ p.name|e('js') }}', {{ p.nb_machines }}, '{{ p.work_ctr }}')" title="Modifier machines">
+                    <i class="fa-solid fa-pen"></i>
+                  </button>
+                </div>
+              </td>
+              <td class="th-center td-cap col-hours-extra">
+                <span class="cap-val-pill">{{ p.capacite }} h</span>
+              </td>
+
+              {# ── Bloc Pièces par Semaine ── #}
+              {% for week in weeks %}
+                {% set d = weeksData[week]|default({'heures': 0, 'pieces': 0, 'capacite': p.capacite, 'taux': 0, 'statut': 'OK'}) %}
+                <td class="th-center td-week-piece col-piece-group {{ d.pieces > 0 ? 'cell-piece-active' : 'cell-zero' }}"
+                    title="{{ p.name }} — S{{ week }} : {{ d.pieces|lnum }} {{ 'cap.matrix.parts'|trans }}">
+                  <span class="piece-val">{{ d.pieces > 0 ? d.pieces|lnum : '—' }}</span>
+                </td>
+              {% endfor %}
+              <td class="th-center td-total-piece col-piece-group">
+                <strong class="total-piece-badge">{{ p.totalPieces|number_format(0, ',', ' ') }}</strong>
+              </td>
+
+              {# ── Bloc Heures par Semaine ── #}
+              {% for week in weeks %}
+                {% set d = weeksData[week]|default({'heures': 0, 'pieces': 0, 'capacite': p.capacite, 'taux': 0, 'statut': 'OK'}) %}
+                {% set isOver = d.statut == 'DEPASSEMENT' %}
+                <td class="th-center td-week-hour col-hour-group {{ isOver ? 'cell-overload' : (d.heures > 0 ? 'cell-active' : 'cell-zero') }}"
+                    title="{{ p.name }} — S{{ week }} : {{ d.heures }}h / {{ d.capacite }}h ({{ d.taux }}%)">
+                  <div class="week-cell-content">
+                    <span class="week-hours">{{ d.heures|number_format(1, ',', ' ') }} h</span>
+                    {% if d.heures > 0 %}
+                      <span class="week-taux-badge {{ isOver ? 'taux-badge-over' : (d.taux > 80 ? 'taux-badge-warn' : 'taux-badge-ok') }}">
+                        {{ d.taux }}%
+                      </span>
+                    {% else %}
+                      <span class="week-taux-badge taux-badge-zero">0%</span>
+                    {% endif %}
+                  </div>
+                </td>
+              {% endfor %}
+              <td class="th-center td-total-h col-hour-group">
+                <strong>{{ p.totalH|number_format(1, ',', ' ') }} h</strong>
+              </td>
+
+              <td class="th-center td-status col-hours-extra">
+                {% if p.statut == 'OK' %}
+                  <span class="cap-badge cap-ok"><i class="fa-solid fa-circle-check"></i> OK</span>
+                {% else %}
+                  <span class="cap-badge cap-dep" title="{{ 'cap.matrix.weeks_overloaded'|trans({'%count%': p.nbDep}) }}">
+                    <i class="fa-solid fa-triangle-exclamation"></i> {{ p.nbDep }} {{ 'cap.matrix.overl'|trans }}
+                  </span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+
+        <tfoot>
+          <tr class="matrix-footer-row">
+            <td class="col-sticky-1 td-num">Σ</td>
+            <td class="col-sticky-2 td-proc">
+              <strong>{{ 'cap.matrix.total_plant'|trans }}</strong>
+            </td>
+            <td class="th-center td-mach col-hours-extra">
+              <strong>{{ processList|reduce((acc, p) => acc + p.nb_machines, 0) }}</strong>
+            </td>
+            <td class="th-center td-cap col-hours-extra">
+              <strong>{{ (processList|reduce((acc, p) => acc + p.capacite, 0))|number_format(1, ',', ' ') }} h</strong>
+            </td>
+
+            {# Total Pièces par semaine #}
+            {% for week in weeks %}
+              {% set weekTotalPcs = plantTotals.pieces_by_week[week]|default(0) %}
+              <td class="th-center td-week-piece footer-week-total-piece col-piece-group">
+                <span class="footer-piece-val">{{ weekTotalPcs > 0 ? weekTotalPcs|number_format(0, ',', ' ') : '0' }}</span>
+              </td>
+            {% endfor %}
+            <td class="th-center td-total-piece footer-grand-total-piece col-piece-group">
+              <strong>{{ (plantTotals.grand_total_pieces|default(0))|number_format(0, ',', ' ') }}</strong>
+            </td>
+
+            {# Total Heures par semaine #}
+            {% for week in weeks %}
+              {% set weekTotalH = plantTotals.by_week[week]|default(0) %}
+              <td class="th-center td-week-hour footer-week-total col-hour-group">
+                <span class="footer-hours-val">{{ weekTotalH|number_format(1, ',', ' ') }} h</span>
+              </td>
+            {% endfor %}
+            <td class="th-center td-total-h footer-grand-total col-hour-group">
+              <strong>{{ (plantTotals.grand_total_hours|default(0))|number_format(1, ',', ' ') }} h</strong>
+            </td>
+
+            <td class="th-center td-status col-hours-extra">
+              <span class="badge-total-plant">{{ 'cap.matrix.plant'|trans }}</span>
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+</div>
+
+{# ══════════════════════════════════════════════════════════════════════════ #}
+{#  ONGLET 2 : DÉTAIL PAR PROCESSES & SEMAINE (SPLIT VIEW)                     #}
+{# ══════════════════════════════════════════════════════════════════════════ #}
+<div class="cap-tab-content" id="tabContentDetail">
+  <div class="cap-split" id="capSplit">
+
+    {# Colonne gauche : liste des processus #}
+    <div class="cap-process-panel" id="processPanel">
+      <div class="cap-panel-header">
+        <span>
+          <button class="btn-icon" onclick="toggleProcessList()" title="Masquer la liste" style="background:transparent;border:none;color:var(--text);font-size:1rem;margin-right:8px;cursor:pointer">
+            <i class="fa-solid fa-list-ul"></i>
+          </button>
+          {{ 'cap.detail.plant_processes'|trans({'%count%': processList|length}) }}
+        </span>
+        <input type="text" id="filterProcess" placeholder="{{ 'cap.detail.filter'|trans }}…" class="sap-search" style="width:120px">
+      </div>
+      <div class="cap-process-list" id="processList">
+        {% for p in processList %}
+        <div class="cap-process-item {% if loop.first %}active{% endif %}"
+             data-process="{{ p.name }}"
+             onclick="selectProcess(this, '{{ p.name|e('js') }}')">
+          <div class="cap-process-item-top">
+            <span class="cap-proc-name">{{ p.name }}</span>
+            <span class="cap-badge {% if p.statut == 'OK' %}cap-ok{% else %}cap-dep{% endif %} cap-badge-sm">
+              {% if p.statut == 'OK' %}<i class="fa-solid fa-check"></i>{% else %}<i class="fa-solid fa-exclamation"></i>{% endif %}
+            </span>
+          </div>
+          <div class="cap-process-item-stats">
+            <span class="stat-weeks"><i class="fa-solid fa-shapes"></i> {{ p.totalPieces|lnum }} {{ 'cap.matrix.parts'|trans }}</span>
+            <span class="stat-weeks"><i class="fa-solid fa-clock"></i> {{ p.totalH|lnum }} h</span>
+            <span class="stat-weeks" title="{{ 'cap.detail.emp_per_machine_title'|trans }}"><i class="fa-solid fa-user-gear"></i> {{ p.emp_per_machine|number_format(2, ',', ' ') }} {{ 'cap.detail.emp_per_machine_short'|trans }}</span>
+            <span class="stat-taux {% if p.maxTaux > 100 %}taux-over{% elseif p.maxTaux > 80 %}taux-warn{% else %}taux-ok{% endif %}">
+              max {{ p.maxTaux }}%
+            </span>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    {# Colonne droite : détail weeks du selected process #}
+    <div class="cap-detail-panel" id="detailPanel">
+      <div class="cap-panel-header" id="detailHeader">
+        <div style="display:flex;align-items:center;gap:10px">
+          <button class="btn-icon" id="btnShowProcessList" onclick="toggleProcessList()" title="Afficher la liste" style="background:var(--surface-2);border:1px solid var(--border);display:none;cursor:pointer">
+            <i class="fa-solid fa-arrow-left"></i>
+          </button>
+          <span id="detailTitle"><i class="fa-solid fa-calendar-week"></i> {{ 'cap.detail.select_process'|trans }}</span>
+        </div>
+        <div class="cap-detail-actions">
+          <select id="filterStatut" class="cap-select" style="font-size:.78rem">
+            <option value="">{{ 'cap.matrix.all_statuses'|trans }}</option>
+            <option value="OK">✅ OK</option>
+            <option value="DEPASSEMENT">❌ {{ 'cap.detail.overload'|trans }}</option>
+          </select>
+          <button class="btn-icon" id="btnExportDetail" title="{{ 'cap.detail.export_csv'|trans }}" onclick="exportDetail()">
+            <i class="fa-solid fa-file-csv"></i>
+          </button>
+        </div>
+      </div>
+
+
+
+      {# ── Barre de contrôle taux d'utilisation ── #}
+      <div style="padding:.6rem 1rem;border-bottom:1px solid var(--border);background:var(--surface-2);display:flex;align-items:center;gap:1rem;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:.45rem;font-size:.8rem;font-weight:600;color:var(--text);white-space:nowrap">
+          <i class="fa-solid fa-sliders" style="color:#D0021B;font-size:.85rem"></i>
+          {{ 'cap.detail.target_rate'|trans }}:
+        </div>
+        <div style="display:flex;align-items:center;gap:.6rem;flex:1;min-width:160px">
+          <span style="font-size:.72rem;color:var(--text-muted)">50%</span>
+          <input type="range" id="detailTauxSlider" min="50" max="100" value="100" step="5"
+                 style="flex:1;height:6px;accent-color:#D0021B;cursor:pointer"
+                 oninput="onDetailTauxChange(this.value)">
+          <span style="font-size:.72rem;color:var(--text-muted)">100%</span>
+        </div>
+        <div style="background:linear-gradient(135deg,#D0021B,#A50116);color:#fff;border-radius:8px;padding:.2rem .7rem;font-size:1rem;font-weight:900;min-width:58px;text-align:center">
+          <span id="detailTauxLabel">100</span><span style="font-size:.7rem;opacity:.8">%</span>
+        </div>
+        <div style="display:flex;gap:.35rem">
+          <button onclick="setDetailTaux(80)"  style="padding:.2rem .55rem;border-radius:12px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-secondary);font-size:.72rem;font-weight:700;cursor:pointer" class="detail-taux-pill">80%</button>
+          <button onclick="setDetailTaux(90)"  style="padding:.2rem .55rem;border-radius:12px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-secondary);font-size:.72rem;font-weight:700;cursor:pointer" class="detail-taux-pill">90%</button>
+          <button onclick="setDetailTaux(95)"  style="padding:.2rem .55rem;border-radius:12px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-secondary);font-size:.72rem;font-weight:700;cursor:pointer" class="detail-taux-pill">95%</button>
+          <button onclick="setDetailTaux(100)" style="padding:.2rem .55rem;border-radius:12px;border:1.5px solid #D0021B;background:#D0021B;color:#fff;font-size:.72rem;font-weight:700;cursor:pointer" class="detail-taux-pill active">100%</button>
+        </div>
+      </div>
+
+      <div class="cap-detail-body" id="detailBody">
+        <div class="empty-state" style="padding:3rem">
+          <i class="fa-solid fa-hand-pointer" style="font-size:2.5rem;color:var(--primary);opacity:.3;display:block;margin-bottom:.75rem"></i>
+          <p>{{ 'cap.detail.click_process'|trans }}</p>
+        </div>
+      </div>
+      
+      {# Graphique taux de charge #}
+      <div id="capChartWrap" style="display:none;padding:.75rem 1rem 1rem;border-top:1px solid var(--border)">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-bottom:.5rem">
+          <div style="font-size:.78rem;font-weight:700;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.06em">
+            <i class="fa-solid fa-chart-bar" style="color:var(--primary)"></i> {{ 'cap.detail.weekly_load_vs_capacity'|trans }}
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" onclick="toggleCapChartType()" style="display:flex;align-items:center;gap:5px;padding:.3rem .75rem;border-radius:8px;border:1.5px solid var(--border);background:var(--surface-2);color:var(--text);font-size:.72rem;font-weight:700;cursor:pointer">
+              <i class="fa-solid fa-chart-line" id="capChartTypeIcon"></i> <span id="capChartTypeLabel">Vue Courbe</span>
+            </button>
+            <button type="button" onclick="exportCapToExcel()" style="display:flex;align-items:center;gap:5px;padding:.3rem .75rem;border-radius:8px;border:1.5px solid #16A34A;background:#f0fdf4;color:#16A34A;font-size:.72rem;font-weight:700;cursor:pointer">
+              <i class="fa-solid fa-table"></i> Données Excel
+            </button>
+            <button type="button" onclick="exportCapPNG()" style="display:flex;align-items:center;gap:5px;padding:.3rem .75rem;border-radius:8px;border:1.5px solid #1565C0;background:#EFF6FF;color:#1565C0;font-size:.72rem;font-weight:700;cursor:pointer">
+              <i class="fa-solid fa-image"></i> Export PNG
+            </button>
+            <button type="button" onclick="exportCapPDF()" style="display:flex;align-items:center;gap:5px;padding:.3rem .75rem;border-radius:8px;border:1.5px solid #7C3AED;background:#F5F3FF;color:#7C3AED;font-size:.72rem;font-weight:700;cursor:pointer">
+              <i class="fa-solid fa-file-pdf"></i> Export PDF
+            </button>
+          </div>
+        </div>
+        <div style="height:160px;position:relative">
+          <canvas id="capChart"></canvas>
+        </div>
+      </div>
+
+      {# Graphique employés nécessaires vs actuels #}
+      <div id="empChartWrap" style="display:none;padding:.75rem 1rem 1rem;border-top:1px solid var(--border)">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-bottom:.4rem">
+          <div style="font-size:.78rem;font-weight:700;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.06em">
+            <i class="fa-solid fa-users-gear" style="color:var(--primary)"></i> {{ 'cap.detail.employees_needed_chart'|trans }}
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <button type="button" onclick="exportEmpToExcel()" style="display:flex;align-items:center;gap:5px;padding:.3rem .75rem;border-radius:8px;border:1.5px solid #16A34A;background:#f0fdf4;color:#16A34A;font-size:.72rem;font-weight:700;cursor:pointer">
+              <i class="fa-solid fa-table"></i> Données Excel
+            </button>
+            <button type="button" onclick="exportEmpPNG()" style="display:flex;align-items:center;gap:5px;padding:.3rem .75rem;border-radius:8px;border:1.5px solid #1565C0;background:#EFF6FF;color:#1565C0;font-size:.72rem;font-weight:700;cursor:pointer">
+              <i class="fa-solid fa-image"></i> Export PNG
+            </button>
+            <button type="button" onclick="exportEmpPDF()" style="display:flex;align-items:center;gap:5px;padding:.3rem .75rem;border-radius:8px;border:1.5px solid #7C3AED;background:#F5F3FF;color:#7C3AED;font-size:.72rem;font-weight:700;cursor:pointer">
+              <i class="fa-solid fa-file-pdf"></i> Export PDF
+            </button>
+            <button type="button" class="btn-icon-alt" onclick="resetEmpOverrides()" style="font-size:.72rem;padding:.25rem .6rem">
+              <i class="fa-solid fa-rotate-left"></i> {{ 'cap.detail.reset_staffing'|trans }}
+            </button>
+          </div>
+        </div>
+
+        {# ── Barre de contrôle taux d'utilisation pour Employés ── #}
+        <div style="padding:.4rem 0 .8rem;display:flex;align-items:center;gap:1rem;flex-wrap:wrap">
+          <div style="display:flex;align-items:center;gap:.45rem;font-size:.8rem;font-weight:600;color:var(--text);white-space:nowrap">
+            <i class="fa-solid fa-sliders" style="color:#D0021B;font-size:.85rem"></i>
+            Target rate (Employees):
+          </div>
+          <div style="display:flex;align-items:center;gap:.6rem;flex:1;min-width:160px">
+            <span style="font-size:.72rem;color:var(--text-muted)">50%</span>
+            <input type="range" id="empTauxSlider" min="50" max="100" value="100" step="5"
+                   style="flex:1;height:6px;accent-color:#D0021B;cursor:pointer"
+                   oninput="onEmpTauxChange(this.value)">
+            <span style="font-size:.72rem;color:var(--text-muted)">100%</span>
+          </div>
+          <div style="background:linear-gradient(135deg,#D0021B,#A50116);color:#fff;border-radius:8px;padding:.2rem .7rem;font-size:1rem;font-weight:900;min-width:58px;text-align:center">
+            <span id="empTauxLabel">100</span><span style="font-size:.7rem;opacity:.8">%</span>
+          </div>
+          <div style="display:flex;gap:.35rem">
+            <button onclick="setEmpTaux(80)"  style="padding:.2rem .55rem;border-radius:12px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-secondary);font-size:.72rem;font-weight:700;cursor:pointer" class="emp-taux-pill">80%</button>
+            <button onclick="setEmpTaux(90)"  style="padding:.2rem .55rem;border-radius:12px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-secondary);font-size:.72rem;font-weight:700;cursor:pointer" class="emp-taux-pill">90%</button>
+            <button onclick="setEmpTaux(95)"  style="padding:.2rem .55rem;border-radius:12px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-secondary);font-size:.72rem;font-weight:700;cursor:pointer" class="emp-taux-pill">95%</button>
+            <button onclick="setEmpTaux(100)" style="padding:.2rem .55rem;border-radius:12px;border:1.5px solid #D0021B;background:#D0021B;color:#fff;font-size:.72rem;font-weight:700;cursor:pointer" class="emp-taux-pill active">100%</button>
+          </div>
+        </div>
+
+        <div style="height:180px;position:relative">
+          <canvas id="empChart"></canvas>
+        </div>
+        <div style="font-size:.72rem;color:var(--text-muted);margin:.4rem 0 .3rem">
+          <i class="fa-solid fa-user-pen"></i> {{ 'cap.detail.edit_staffing_per_week'|trans }}
+        </div>
+        <div id="empWeeklyInputs" style="display:flex;gap:2px;padding-left:38px"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+{# ══════════════════════════════════════════════════════════════════════════ #}
+{#  ONGLET 3 : GRAPHIQUES & TENDANCES GLOBALES (SECTION 7 DU SCHÉMA)          #}
+{# ══════════════════════════════════════════════════════════════════════════ #}
+<div class="cap-tab-content" id="tabContentCharts" style="display:none">
+  <div class="charts-grid-2">
+    {# Graphique 1 : VUE PAR SEMAINE (TOTAL USINE) — BI-AXE PIÈCES (Barres) & HEURES (Courbe) #}
+    <div class="chart-box">
+      <div class="chart-header">
+        <div class="chart-title">
+          <i class="fa-solid fa-chart-mixed" style="color:#1565C0"></i>
+          {{ 'cap.charts.view_by_week'|trans }}
+        </div>
+        <div class="chart-legend-pills">
+          <span class="legend-pill pill-blue"><i class="fa-solid fa-square"></i> {{ 'cap.charts.parts_left_axis'|trans }}</span>
+          <span class="legend-pill pill-red"><i class="fa-solid fa-chart-line"></i> {{ 'cap.charts.hours_right_axis'|trans }}</span>
+        </div>
+      </div>
+      <div class="chart-container" style="height:300px">
+        <canvas id="chartPlantLoadCombined"></canvas>
+      </div>
+    </div>
+
+    {# Graphique 2 : VUE PAR PROCESSES (TOTAL) — COMPARATIF PROCESSES #}
+    <div class="chart-box">
+      <div class="chart-header">
+        <div class="chart-title">
+          <i class="fa-solid fa-bars-progress" style="color:#1A3A5C"></i>
+          {{ 'cap.charts.view_by_process'|trans }}
+        </div>
+        <span class="chart-badge">{{ 'cap.charts.process_count'|trans({'%count%': processList|length}) }}</span>
+      </div>
+      <div class="chart-container" style="height:300px">
+        <canvas id="chartProcessLoad"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# ══════════════════════════════════════════════════════════════════════════ #}
+{#  ONGLET 4 : SIMULATION WHAT-IF — AJOUT/RETRAIT MACHINES PAR PROCESSES     #}
+{# ══════════════════════════════════════════════════════════════════════════ #}
+<div class="cap-tab-content" id="tabContentSimulation" style="display:none">
+
+  {# ── En-tête Simulation ── #}
+  <div class="sim-header">
+    <div class="sim-header-left">
+      <div class="sim-title">
+        <i class="fa-solid fa-flask-vial" style="color:#7C3AED"></i>
+        <div>
+          <strong>{{ 'cap.sim.title'|trans }}</strong>
+          <span>{{ 'cap.sim.subtitle'|trans }}</span>
+        </div>
+      </div>
+    </div>
+    <div class="sim-header-right">
+      <button class="btn-sim-reset" onclick="resetSimulation()">
+        <i class="fa-solid fa-rotate-left"></i> {{ 'cap.sim.reset'|trans }}
+      </button>
+      <button class="btn-sim-apply" onclick="applySimulation()">
+        <i class="fa-solid fa-bolt"></i> {{ 'cap.sim.calculate_impact'|trans }}
+      </button>
+    </div>
+  </div>
+
+  {# ── KPIs de simulation ── #}
+  <div class="sim-kpi-row" id="simKpiRow">
+    <div class="sim-kpi">
+      <div class="sim-kpi-icon" style="color:#7C3AED"><i class="fa-solid fa-industry"></i></div>
+      <div class="sim-kpi-val" id="simTotalMach">—</div>
+      <div class="sim-kpi-label">{{ 'cap.sim.total_machines'|trans }}</div>
+    </div>
+    <div class="sim-kpi">
+      <div class="sim-kpi-icon" style="color:#1565C0"><i class="fa-solid fa-gauge"></i></div>
+      <div class="sim-kpi-val" id="simTotalCap">—</div>
+      <div class="sim-kpi-label">{{ 'cap.sim.total_capacity'|trans }}</div>
+    </div>
+    <div class="sim-kpi">
+      <div class="sim-kpi-icon" style="color:#2E7D32"><i class="fa-solid fa-circle-check"></i></div>
+      <div class="sim-kpi-val" id="simNbOk">—</div>
+      <div class="sim-kpi-label">{{ 'cap.sim.processes_in_capacity'|trans }}</div>
+    </div>
+    <div class="sim-kpi">
+      <div class="sim-kpi-icon" style="color:#D0021B"><i class="fa-solid fa-triangle-exclamation"></i></div>
+      <div class="sim-kpi-val" id="simNbDep">—</div>
+      <div class="sim-kpi-label">{{ 'cap.sim.remaining_overloads'|trans }}</div>
+    </div>
+    <div class="sim-kpi">
+      <div class="sim-kpi-icon" style="color:#6C3FA0"><i class="fa-solid fa-users"></i></div>
+      <div class="sim-kpi-val" id="simTotalEmp">—</div>
+      <div class="sim-kpi-label">TOTAL EMPLOYEES</div>
+    </div>
+    <div class="sim-kpi">
+      <div class="sim-kpi-icon" style="color:#D97706"><i class="fa-solid fa-chart-simple"></i></div>
+      <div class="sim-kpi-val" id="simAvgTaux">—</div>
+      <div class="sim-kpi-label">{{ 'cap.sim.avg_load_rate'|trans }}</div>
+    </div>
+  </div>
+
+  {# ── Grille de simulation par processus ── #}
+  <div class="sim-grid" id="simGrid">
+    {% for p in processList %}
+    <div class="sim-proc-card" data-process="{{ p.name|e('html') }}" data-wc="{{ p.work_ctr }}" data-orig-mach="{{ p.nb_machines }}" data-orig-emp="{{ p.nb_employees }}" data-cap-hebdo="{{ capaciteHebdo }}">
+      <div class="sim-proc-header" onclick="openProcessDetail('{{ p.name|e('js') }}')" style="cursor:pointer" title="Cliquer pour voir le détail de {{ p.name|e('html_attr') }}">
+        <div style="flex:1;min-width:0">
+          <div class="sim-proc-name">{{ p.name }}</div>
+          <div class="sim-proc-wc">{{ p.work_ctr }}</div>
+        </div>
+        <div style="font-size:.74rem;opacity:.8;display:flex;align-items:center;gap:4px;white-space:nowrap">
+          <span>Détail</span>
+          <i class="fa-solid fa-chevron-right" style="font-size:.65rem"></i>
+        </div>
+      </div>
+
+      <div class="sim-proc-body">
+        {# Slider machines #}
+        <div class="sim-mach-row">
+          <label class="sim-mach-label">{{ 'cap.sim.machines'|trans }}</label>
+          <div class="sim-mach-stepper">
+            <button type="button" class="sim-step-btn" onclick="simStepMach(this, -1)"><i class="fa-solid fa-minus"></i></button>
+            <input type="number" class="sim-mach-input" value="{{ p.nb_machines }}" min="1" max="999"
+                   data-orig="{{ p.nb_machines }}"
+                   oninput="updateSimCard(this.closest('.sim-proc-card'))">
+            <button type="button" class="sim-step-btn" onclick="simStepMach(this, 1)"><i class="fa-solid fa-plus"></i></button>
+          </div>
+          <span class="sim-mach-delta" id="simDelta_{{ loop.index }}"></span>
+        </div>
+
+        {# Affichage du besoin d'employés totaux #}
+        <div class="sim-emp-row" style="display:flex;align-items:center;justify-content:space-between;margin-top:.45rem;padding:.35rem .6rem;background:var(--surface-2);border-radius:8px;font-size:.78rem;border:1px solid var(--border)">
+          <span style="font-weight:600;color:var(--text-secondary);display:flex;align-items:center;gap:6px">
+            <i class="fa-solid fa-users" style="color:#6C3FA0"></i> Employés totaux :
+          </span>
+          <span style="font-weight:800;color:#6C3FA0;font-size:.85rem" id="simEmp_{{ loop.index }}">
+            {{ p.nb_employees }} emp.
+          </span>
+        </div>
+
+        {# Slider Target Rate par processus #}
+        <div class="sim-taux-row" style="display:flex;align-items:center;justify-content:space-between;margin-top:.45rem;padding:.35rem .6rem;background:var(--surface-2);border-radius:8px;font-size:.78rem;border:1px solid var(--border)">
+          <span style="font-weight:600;color:var(--text-secondary);display:flex;align-items:center;gap:6px">
+            <i class="fa-solid fa-sliders" style="color:#D0021B"></i> Target Rate :
+          </span>
+          <div style="display:flex;align-items:center;gap:6px">
+            <input type="range" class="sim-taux-slider" min="50" max="100" value="100" step="5"
+                   style="width:80px;height:5px;accent-color:#D0021B;cursor:pointer"
+                   oninput="onSimTauxChange(this.closest('.sim-proc-card'), this.value)">
+            <span class="sim-taux-badge" style="font-weight:800;color:#D0021B;font-size:.82rem;min-width:36px;text-align:right">100%</span>
+          </div>
+        </div>
+
+        {# Barre de capacité simulée #}
+        <div class="sim-cap-bar-wrap">
+          <div class="sim-cap-bar-label">
+            <span>{{ 'cap.sim.capacity'|trans }}</span>
+            <span class="sim-cap-val" id="simCap_{{ loop.index }}">{{ p.capacite }} h/{{ 'cap.sim.week_abbr'|trans }}</span>
+          </div>
+          <div class="sim-cap-bar">
+            <div class="sim-cap-bar-inner" id="simBar_{{ loop.index }}"
+                 style="width:{{ p.maxTaux > 100 ? 100 : p.maxTaux }}%;background:{{ p.maxTaux > 100 ? '#DC2626' : (p.maxTaux > 80 ? '#D97706' : '#2E7D32') }}"></div>
+          </div>
+          <div class="sim-cap-bar-taux">
+            <span class="sim-taux-val {{ p.maxTaux > 100 ? 'taux-over' : (p.maxTaux > 80 ? 'taux-warn' : 'taux-ok') }}" id="simTaux_{{ loop.index }}">
+              Max {{ p.maxTaux }}%
+            </span>
+            <span class="sim-statut-badge {{ p.statut == 'OK' ? 'cap-ok' : 'cap-dep' }}" id="simStatut_{{ loop.index }}">
+              {% if p.statut == 'OK' %}<i class="fa-solid fa-check"></i> OK{% else %}<i class="fa-solid fa-exclamation"></i> {{ 'cap.matrix.overl'|trans }}{% endif %}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  {# ── Résultat comparatif ── #}
+  <div class="sim-result-box" id="simResultBox" style="display:none">
+    <div class="sim-result-title">
+      <i class="fa-solid fa-chart-bar" style="color:#7C3AED"></i>
+      <strong>{{ 'cap.sim.results'|trans }}</strong>
+    </div>
+    <div class="sim-compare-grid" id="simCompareGrid">
+      {# Rempli dynamiquement par JS #}
+    </div>
+  </div>
+
+</div>
+
+{# ══════════════════════════════════════════════════════════════════════════ #}
+{#  ONGLET : EMPLOYÉS PAR WORK CENTER                                         #}
+{# ══════════════════════════════════════════════════════════════════════════ #}
+<div class="cap-tab-content" id="tabContentWorkCenter" style="display:none">
+  <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:var(--shadow-sm)">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:.85rem 1.25rem;border-bottom:2px solid var(--border);background:var(--surface-2);flex-wrap:wrap;gap:.5rem">
+      <div style="font-size:.92rem;font-weight:700;color:var(--text);display:flex;align-items:center;gap:.45rem">
+        <i class="fa-solid fa-users-gear" style="color:#D0021B"></i>
+        Employés par Work Center
+      </div>
+      <div style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap">
+        <button type="button" onclick="toggleWorkCenterChartType()" style="display:flex;align-items:center;gap:5px;padding:.3rem .75rem;border-radius:8px;border:1.5px solid var(--border);background:var(--surface);color:var(--text);font-size:.72rem;font-weight:700;cursor:pointer">
+          <i class="fa-solid fa-chart-line" id="workCenterChartTypeIcon"></i> <span id="workCenterChartTypeLabel">Vue Courbe</span>
+        </button>
+        <span style="font-size:.76rem;color:var(--text-secondary)">{{ processList|length }} work centers</span>
+      </div>
+    </div>
+    <div style="padding:.75rem 1.25rem 1.25rem;height:460px;position:relative">
+      <canvas id="chartWorkCenterEmployees"></canvas>
+    </div>
+  </div>
+</div>
+
+{# ── xlsx-js-style pour exports Excel stylisés ── #}
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+{# ── jsPDF pour export PDF ── #}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+{# ── Données JSON pour le JS ── #}
+<script id="capacityData" type="application/json">
+{{ results|json_encode()|raw }}
+</script>
+<script id="plantTotalsData" type="application/json">
+{{ plantTotals|json_encode()|raw }}
+</script>
+<script id="weeksDataJson" type="application/json">
+{{ weeks|json_encode()|raw }}
+</script>
+<script id="workCenterData" type="application/json">
+{{ processList|json_encode()|raw }}
+</script>
+
+{# ── Section Contrôle : Matériels non trouvés dans ROUTING (Encadré pointillés rouge) ── #}
+{% if noMatch|length > 0 %}
+<div class="cap-no-match-card mt-3">
+  <div class="cap-no-match-header" onclick="toggleNoMatchTable()">
+    <div class="cap-no-match-title">
+      <i class="fa-solid fa-triangle-exclamation" style="color:#D0021B"></i>
+      <strong>{{ 'cap.nomatch.title'|trans }}</strong>
+      <span class="no-match-count-badge">{{ 'cap.nomatch.count'|trans({'%count%': noMatch|length}) }}</span>
+    </div>
+    <button type="button" class="btn-toggle-unmatched" id="btnToggleUnmatched">
+      <i class="fa-solid fa-chevron-down" id="iconToggleUnmatched"></i> <span>{{ 'cap.nomatch.view_detail'|trans }}</span>
+    </button>
+  </div>
+
+  <div class="cap-no-match-content" id="noMatchContent" style="display:none">
+    <p class="unmatched-desc">
+      {{ 'cap.nomatch.desc'|trans }}
+    </p>
+
+    <div class="unmatched-table-wrap">
+      <table class="unmatched-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Material EDI</th>
+            <th class="text-center">{{ 'cap.nomatch.week'|trans }}</th>
+            <th class="text-center">{{ 'cap.nomatch.qty_parts'|trans }}</th>
+            <th class="text-center">{{ 'cap.nomatch.status'|trans }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if noMatchDetails is defined and noMatchDetails|length > 0 %}
+            {% for item in noMatchDetails %}
+              <tr>
+                <td>{{ loop.index }}</td>
+                <td><strong class="code-tag">{{ item.material }}</strong></td>
+                <td class="text-center"><span class="week-badge">S{{ item.week }}</span></td>
+                <td class="text-center"><strong style="color:#D0021B">{{ item.quantity|lnum }}</strong></td>
+                <td class="text-center"><span class="cap-badge cap-dep">{{ 'cap.nomatch.not_routed'|trans }}</span></td>
+              </tr>
+            {% endfor %}
+          {% else %}
+            {% for m in noMatch %}
+              <tr>
+                <td>{{ loop.index }}</td>
+                <td><strong class="code-tag">{{ m }}</strong></td>
+                <td class="text-center">—</td>
+                <td class="text-center">—</td>
+                <td class="text-center"><span class="cap-badge cap-dep">{{ 'cap.nomatch.not_routed'|trans }}</span></td>
+              </tr>
+            {% endfor %}
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{# ══════════════════════════════════════════════════════════════════════════ #}
+{#  ONGLET 3 : COURBES HALL 1 — Charge par semaine et par mois               #}
+{# ══════════════════════════════════════════════════════════════════════════ #}
+<div class="cap-tab-content" id="tabContentHall1" style="display:none">
+  <div class="hall1-charts-wrap">
+
+    {# ── En-tête ── #}
+    <div style="background:linear-gradient(135deg,#1A3A5C,#D0021B);border-radius:12px;padding:1.5rem 2rem;color:#fff;margin-bottom:1rem;display:flex;align-items:center;justify-content:space-between">
+      <div>
+        <div style="font-size:1.2rem;font-weight:800;display:flex;align-items:center;gap:.6rem">
+          <i class="fa-solid fa-chart-line"></i> {{ 'cap.hall1.title'|trans }}
+        </div>
+        <div style="font-size:.82rem;opacity:.75;margin-top:.3rem">
+          {{ 'cap.hall1.subtitle'|trans({'%count%': weeks|length}) }}
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;opacity:.8">
+        <i class="fa-solid fa-circle-info"></i>
+        <span>{{ 'cap.hall1.definition'|trans({'%count%': processList|length}) }}</span>
+      </div>
+    </div>
+
+    {# ── Graphique 1 : Charge par semaine (courbe) ── #}
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:var(--shadow-sm);margin-bottom:1.25rem">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:.85rem 1.25rem;border-bottom:2px solid var(--border);background:var(--surface-2)">
+        <div style="font-size:.92rem;font-weight:700;color:var(--text);display:flex;align-items:center;gap:.45rem">
+          <i class="fa-solid fa-chart-area" style="color:#D0021B"></i>
+          {{ 'cap.hall1.load_rate_weekly'|trans }}
+        </div>
+        <div style="display:flex;align-items:center;gap:1rem;font-size:.76rem;color:var(--text-secondary)">
+          <span style="display:flex;align-items:center;gap:.35rem"><span style="width:10px;height:10px;border-radius:50%;background:#D0021B;display:inline-block"></span> {{ 'cap.hall1.required_hours'|trans }}</span>
+          <span style="display:flex;align-items:center;gap:.35rem"><span style="width:10px;height:10px;border-radius:50%;background:#F57C00;display:inline-block"></span> {{ 'cap.hall1.target_capacity'|trans }}</span>
+          <span style="display:flex;align-items:center;gap:.35rem"><span style="width:10px;height:10px;border-radius:50%;background:#1565C0;display:inline-block"></span> {{ 'cap.hall1.max_capacity'|trans }}</span>
+        </div>
+      </div>
+
+      {# ── Control Bar: Target Rate (Capacity / Process) ── #}
+      <div style="padding:.6rem 1.25rem;border-bottom:1px solid var(--border);background:var(--surface);display:flex;align-items:center;gap:1rem;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:.45rem;font-size:.8rem;font-weight:600;color:var(--text);white-space:nowrap">
+          <i class="fa-solid fa-sliders" style="color:#D0021B;font-size:.85rem"></i>
+          Target rate (Capacity):
+        </div>
+        <div style="display:flex;align-items:center;gap:.6rem;flex:1;min-width:160px">
+          <span style="font-size:.72rem;color:var(--text-muted)">50%</span>
+          <input type="range" id="hall1LoadTauxSlider" min="50" max="100" value="100" step="5"
+                 style="flex:1;height:6px;accent-color:#D0021B;cursor:pointer"
+                 oninput="onHall1LoadTauxChange(this.value)">
+          <span style="font-size:.72rem;color:var(--text-muted)">100%</span>
+        </div>
+        <div style="background:linear-gradient(135deg,#D0021B,#A50116);color:#fff;border-radius:8px;padding:.2rem .7rem;font-size:1rem;font-weight:900;min-width:58px;text-align:center">
+          <span id="hall1LoadTauxLabel">100</span><span style="font-size:.7rem;opacity:.8">%</span>
+        </div>
+        <div style="display:flex;gap:.35rem">
+          <button onclick="setHall1LoadTaux(80)"  style="padding:.2rem .55rem;border-radius:12px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-secondary);font-size:.72rem;font-weight:700;cursor:pointer" class="hall1-load-taux-pill">80%</button>
+          <button onclick="setHall1LoadTaux(90)"  style="padding:.2rem .55rem;border-radius:12px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-secondary);font-size:.72rem;font-weight:700;cursor:pointer" class="hall1-load-taux-pill">90%</button>
+          <button onclick="setHall1LoadTaux(95)"  style="padding:.2rem .55rem;border-radius:12px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-secondary);font-size:.72rem;font-weight:700;cursor:pointer" class="hall1-load-taux-pill">95%</button>
+          <button onclick="setHall1LoadTaux(100)" style="padding:.2rem .55rem;border-radius:12px;border:1.5px solid #D0021B;background:#D0021B;color:#fff;font-size:.72rem;font-weight:700;cursor:pointer" class="hall1-load-taux-pill active">100%</button>
+        </div>
+      </div>
+
+      <div style="padding:.75rem 1.25rem 1.25rem;height:300px;position:relative">
+        <canvas id="chartHall1Weekly"></canvas>
+      </div>
+    </div>
+
+    {# ── Graphique 1bis : Employés Hall 1 (usine complète) ── #}
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:var(--shadow-sm);margin-bottom:1.25rem">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:.85rem 1.25rem;border-bottom:2px solid var(--border);background:var(--surface-2);flex-wrap:wrap;gap:.5rem">
+        <div style="font-size:.92rem;font-weight:700;color:var(--text);display:flex;align-items:center;gap:.45rem">
+          <i class="fa-solid fa-users-gear" style="color:#D0021B"></i>
+          {{ 'cap.hall1.employees_needed'|trans }}
+        </div>
+        <button type="button" class="btn-icon-alt" onclick="resetHall1EmpOverrides()" style="font-size:.72rem;padding:.25rem .6rem">
+          <i class="fa-solid fa-rotate-left"></i> {{ 'cap.detail.reset_staffing'|trans }}
+        </button>
+      </div>
+
+      {# ── Control Bar: Target Rate (Employees) ── #}
+      <div style="padding:.6rem 1.25rem;border-bottom:1px solid var(--border);background:var(--surface);display:flex;align-items:center;gap:1rem;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:.45rem;font-size:.8rem;font-weight:600;color:var(--text);white-space:nowrap">
+          <i class="fa-solid fa-sliders" style="color:#D0021B;font-size:.85rem"></i>
+          Target rate (Employees):
+        </div>
+        <div style="display:flex;align-items:center;gap:.6rem;flex:1;min-width:160px">
+          <span style="font-size:.72rem;color:var(--text-muted)">50%</span>
+          <input type="range" id="hall1EmpTauxSlider" min="50" max="100" value="100" step="5"
+                 style="flex:1;height:6px;accent-color:#D0021B;cursor:pointer"
+                 oninput="onHall1EmpTauxChange(this.value)">
+          <span style="font-size:.72rem;color:var(--text-muted)">100%</span>
+        </div>
+        <div style="background:linear-gradient(135deg,#D0021B,#A50116);color:#fff;border-radius:8px;padding:.2rem .7rem;font-size:1rem;font-weight:900;min-width:58px;text-align:center">
+          <span id="hall1EmpTauxLabel">100</span><span style="font-size:.7rem;opacity:.8">%</span>
+        </div>
+        <div style="display:flex;gap:.35rem">
+          <button onclick="setHall1EmpTaux(80)"  style="padding:.2rem .55rem;border-radius:12px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-secondary);font-size:.72rem;font-weight:700;cursor:pointer" class="hall1-emp-taux-pill">80%</button>
+          <button onclick="setHall1EmpTaux(90)"  style="padding:.2rem .55rem;border-radius:12px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-secondary);font-size:.72rem;font-weight:700;cursor:pointer" class="hall1-emp-taux-pill">90%</button>
+          <button onclick="setHall1EmpTaux(95)"  style="padding:.2rem .55rem;border-radius:12px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-secondary);font-size:.72rem;font-weight:700;cursor:pointer" class="hall1-emp-taux-pill">95%</button>
+          <button onclick="setHall1EmpTaux(100)" style="padding:.2rem .55rem;border-radius:12px;border:1.5px solid #D0021B;background:#D0021B;color:#fff;font-size:.72rem;font-weight:700;cursor:pointer" class="hall1-emp-taux-pill active">100%</button>
+        </div>
+      </div>
+
+      <div style="padding:.75rem 1.25rem 1.25rem">
+        <div style="height:260px;position:relative">
+          <canvas id="chartHall1Employees"></canvas>
+        </div>
+        <div style="font-size:.72rem;color:var(--text-muted);margin:.5rem 0 .3rem">
+          <i class="fa-solid fa-user-pen"></i> {{ 'cap.detail.edit_staffing_per_week'|trans }}
+        </div>
+        <div id="hall1EmpWeeklyInputs" style="display:flex;gap:2px;padding-left:38px"></div>
+      </div>
+    </div>
+
+    {# ── Graphique 1ter : Employés Hall 1 (courbe mensuelle) ── #}
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:var(--shadow-sm);margin-bottom:1.25rem">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:.85rem 1.25rem;border-bottom:2px solid var(--border);background:var(--surface-2);flex-wrap:wrap;gap:.5rem">
+        <div style="font-size:.92rem;font-weight:700;color:var(--text);display:flex;align-items:center;gap:.45rem">
+          <i class="fa-solid fa-users-line" style="color:#D0021B"></i>
+          Hall 1 Employees needed vs current — By month
+        </div>
+        <div style="display:flex;align-items:center;gap:1rem;font-size:.76rem;color:var(--text-secondary)">
+          <span style="display:flex;align-items:center;gap:.35rem"><span style="width:10px;height:10px;border-radius:50%;background:#D0021B;display:inline-block"></span> Employés nécessaires</span>
+          <span style="display:flex;align-items:center;gap:.35rem"><span style="width:10px;height:10px;border-radius:50%;background:#F57C00;display:inline-block"></span> Effectif actuel</span>
+        </div>
+      </div>
+      <div style="padding:.75rem 1.25rem 1.25rem;height:260px;position:relative">
+        <canvas id="chartHall1EmployeesMonthly"></canvas>
+      </div>
+    </div>
+
+    {# ── Tableau Détaillé : Employés nécessaires par processus et par semaine ── #}
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:var(--shadow-sm);margin-bottom:1.25rem">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:.85rem 1.25rem;border-bottom:2px solid var(--border);background:var(--surface-2)">
+        <div style="font-size:.92rem;font-weight:700;color:var(--text);display:flex;align-items:center;gap:.45rem">
+          <i class="fa-solid fa-table-list" style="color:#2E7D32"></i>
+          Detailed Employees Needed by Process & Week (Hall 1)
+        </div>
+        <div style="font-size:.76rem;color:var(--text-muted)">
+          <i class="fa-solid fa-calculator"></i> Basé sur la charge réelle EDI et le Target Rate
+        </div>
+      </div>
+      <div style="padding:1rem" id="hall1EmpTableWrap"></div>
+    </div>
+
+    {# ── Graphique 2 : Charge par mois (barres groupées) ── #}
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:var(--shadow-sm);margin-bottom:1.25rem">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:.85rem 1.25rem;border-bottom:2px solid var(--border);background:var(--surface-2)">
+        <div style="font-size:.92rem;font-weight:700;color:var(--text);display:flex;align-items:center;gap:.45rem">
+          <i class="fa-solid fa-chart-bar" style="color:#1565C0"></i>
+          {{ 'cap.hall1.load_monthly'|trans }}
+        </div>
+        <div style="display:flex;align-items:center;gap:1rem;font-size:.76rem;color:var(--text-secondary)">
+          <span style="display:flex;align-items:center;gap:.35rem"><span style="width:10px;height:10px;border-radius:2px;background:#D0021B;display:inline-block"></span> {{ 'cap.hall1.hours'|trans }}</span>
+          <span style="display:flex;align-items:center;gap:.35rem"><span style="width:10px;height:10px;border-radius:2px;background:#F57C00;display:inline-block"></span> {{ 'cap.hall1.target_capacity'|trans }}</span>
+          <span style="display:flex;align-items:center;gap:.35rem"><span style="width:10px;height:10px;border-radius:2px;background:#1565C0;display:inline-block"></span> {{ 'cap.hall1.max_capacity'|trans }}</span>
+        </div>
+      </div>
+      <div style="padding:.75rem 1.25rem 1.25rem;height:260px;position:relative">
+        <canvas id="chartHall1Monthly"></canvas>
+      </div>
+    </div>
+
+    {# ── Graphique 3 : Pièces par semaine ── #}
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:var(--shadow-sm)">
+      <div style="padding:.85rem 1.25rem;border-bottom:2px solid var(--border);background:var(--surface-2)">
+        <div style="font-size:.92rem;font-weight:700;color:var(--text);display:flex;align-items:center;gap:.45rem">
+          <i class="fa-solid fa-boxes-stacked" style="color:#2E7D32"></i>
+          {{ 'cap.hall1.parts_volume'|trans }}
+          <span style="font-size:.75rem;font-weight:400;color:var(--text-muted)">{{ 'cap.hall1.parts_volume_legend'|trans }}</span>
+        </div>
+      </div>
+      <div style="padding:.75rem 1.25rem 1.25rem;height:220px;position:relative">
+        <canvas id="chartHall1Pieces"></canvas>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+{# ── Données JSON pour les courbes ── #}
+<script id="hall1Data" type="application/json">
+{
+  "weeks": {{ weeks|json_encode|raw }},
+  "processes": {{ results|json_encode|raw }},
+  "plantTotals": {{ plantTotals|json_encode|raw }}
+}
+</script>
+
+{# ── Modal modifier N of machines ── #}
+<div class="edit-modal-overlay" id="editMachModal" hidden>
+  <div class="edit-modal-box">
+    <div class="edit-modal-header">
+      <div class="edit-modal-title">
+        <i class="fa-solid fa-industry"></i>
+        {{ 'cap.editmach.title'|trans }}
+      </div>
+      <button class="edit-modal-close" onclick="closeEditMachines()">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+    <div class="edit-modal-body">
+      <div class="edit-modal-process" id="editModalProcess">—</div>
+      <div class="edit-modal-field">
+        <label for="editMachInput">{{ 'cap.editmach.label'|trans }}</label>
+        <div class="edit-modal-input-row">
+          <button type="button" class="edit-modal-stepper" onclick="stepMach(-1)">
+            <i class="fa-solid fa-minus"></i>
+          </button>
+          <input type="number" id="editMachInput" min="1" max="999" value="1"
+                 class="edit-modal-input" oninput="updateCapPreview()">
+          <button type="button" class="edit-modal-stepper" onclick="stepMach(1)">
+            <i class="fa-solid fa-plus"></i>
+          </button>
+        </div>
+        <div class="edit-modal-cap-preview">
+          {{ 'cap.editmach.capacity'|trans }} = 112.5h × <span id="prevMach">1</span> =
+          <strong id="prevCap">112.5</strong> h / {{ 'cap.sim.week_abbr'|trans }}
+        </div>
+      </div>
+    </div>
+    <div class="edit-modal-footer">
+      <button class="edit-modal-cancel" onclick="closeEditMachines()">{{ 'common.cancel'|trans }}</button>
+      <button class="edit-modal-save" id="editMachSaveBtn" onclick="saveMachines()">
+        <i class="fa-solid fa-floppy-disk"></i> {{ 'cap.editmach.save'|trans }}
+      </button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block javascripts %}
+<script>
+var CAP_DATA      = JSON.parse(document.getElementById('capacityData').textContent);
+var PLANT_TOTALS  = JSON.parse(document.getElementById('plantTotalsData').textContent);
+var WEEKS         = JSON.parse(document.getElementById('weeksDataJson').textContent);
+var WORK_CENTERS  = JSON.parse(document.getElementById('workCenterData').textContent);
+var CAP_HEBDO     = {{ capaciteHebdo }};
+var currentProc   = null;
+var capChart      = null;
+var empChart      = null;
+var capChartType  = 'bar'; // 'bar' ou 'line'
+var empOverrideByWeek = {}; // { "202630": 20, ... } effectif contrôlé manuellement par semaine (absent = valeur réelle des données)
+var detailTaux    = 100; // taux d'utilisation cible pour le panneau détail (%)
+var empTaux       = 100; // taux d'utilisation cible pour les employés (%)
+var nbShifts      = 3;   // nombre de shifts par défaut
+var shiftsByWeek  = {};  // { "202630": 2, ... } override shifts par semaine
+var nbDays        = 5;   // nombre de jours par semaine par défaut
+
+/* ── Helper d'export Excel avec design professionnel (LEAR Corporate Style) ── */
+function createStyledExcelWorkbook(options) {
+  var wb = XLSX.utils.book_new();
+  var ws = {};
+
+  // Color Palette & Styles
+  var styleTitle  = { font: { name: 'Segoe UI', sz: 14, bold: true, color: { rgb: 'D0021B' } }, alignment: { vertical: 'center' } };
+  var styleSub    = { font: { name: 'Segoe UI', sz: 11, bold: true, color: { rgb: '1E293B' } }, alignment: { vertical: 'center' } };
+  var styleMeta   = { font: { name: 'Segoe UI', sz: 9, italic: true, color: { rgb: '64748B' } }, alignment: { vertical: 'center' } };
+  var styleHeader = {
+    font: { name: 'Segoe UI', sz: 10, bold: true, color: { rgb: 'FFFFFF' } },
+    fill: { fgColor: { rgb: '1E293B' } },
+    alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+    border: {
+      top:    { style: 'medium', color: { rgb: '0F172A' } },
+      bottom: { style: 'medium', color: { rgb: '0F172A' } },
+      left:   { style: 'thin', color: { rgb: '334155' } },
+      right:  { style: 'thin', color: { rgb: '334155' } }
+    }
+  };
+  var borderCell = {
+    top:    { style: 'thin', color: { rgb: 'E2E8F0' } },
+    bottom: { style: 'thin', color: { rgb: 'E2E8F0' } },
+    left:   { style: 'thin', color: { rgb: 'E2E8F0' } },
+    right:  { style: 'thin', color: { rgb: 'E2E8F0' } }
+  };
+
+  // Row 1: Banner Title
+  ws['A1'] = { v: 'LEAR CORPORATION', t: 's', s: styleTitle };
+  // Row 2: Subtitle
+  ws['A2'] = { v: options.subtitle || '', t: 's', s: styleSub };
+  // Row 3: Metadata
+  ws['A3'] = { v: options.meta || '', t: 's', s: styleMeta };
+
+  // Row 5: Headers
+  var startRow = 5;
+  options.headers.forEach(function(h, cIdx) {
+    var cellRef = XLSX.utils.encode_cell({ r: startRow - 1, c: cIdx });
+    ws[cellRef] = { v: h, t: 's', s: styleHeader };
+  });
+
+  // Rows 6+: Data Rows
+  options.rows.forEach(function(row, rIdx) {
+    var rNum = startRow + rIdx;
+    var isEven = (rIdx % 2 === 0);
+    var rowBg = isEven ? 'FFFFFF' : 'F8FAFC';
+
+    row.forEach(function(val, cIdx) {
+      var cellRef = XLSX.utils.encode_cell({ r: rNum, c: cIdx });
+      var tType = (typeof val === 'number') ? 'n' : 's';
+      
+      var align = 'left';
+      if (cIdx === 0) align = 'center';
+      else if (tType === 'n') align = 'right';
+      else if (val === 'OK' || val === 'DÉPASSEMENT' || val === 'OVERLOAD') align = 'center';
+
+      var cellStyle = {
+        font: { name: 'Segoe UI', sz: 10, color: { rgb: '1E293B' } },
+        fill: { fgColor: { rgb: rowBg } },
+        alignment: { horizontal: align, vertical: 'center' },
+        border: borderCell
+      };
+
+      // Color badge for status column
+      if (typeof val === 'string' && val === 'OK') {
+        cellStyle.font = { name: 'Segoe UI', sz: 10, bold: true, color: { rgb: '15803D' } };
+        cellStyle.fill = { fgColor: { rgb: 'DCFCE7' } };
+      } else if (typeof val === 'string' && (val === 'DÉPASSEMENT' || val === 'OVERLOAD')) {
+        cellStyle.font = { name: 'Segoe UI', sz: 10, bold: true, color: { rgb: 'B91C1C' } };
+        cellStyle.fill = { fgColor: { rgb: 'FEE2E2' } };
+      }
+
+      ws[cellRef] = { v: val, t: tType, s: cellStyle };
+    });
+  });
+
+  // Range bounds
+  var maxCol = options.headers.length - 1;
+  var maxRow = startRow + options.rows.length - 1;
+  ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: maxRow, c: maxCol } });
+
+  // Column widths
+  if (options.colWidths) {
+    ws['!cols'] = options.colWidths.map(function(w) { return { wch: w }; });
+  }
+
+  // Row heights
+  var rHeights = [{ hpt: 22 }, { hpt: 18 }, { hpt: 16 }, { hpt: 8 }, { hpt: 24 }];
+  for (var i = 0; i < options.rows.length; i++) rHeights.push({ hpt: 20 });
+  ws['!rows'] = rHeights;
+
+  XLSX.utils.book_append_sheet(wb, ws, options.sheetName || 'Rapport');
+  XLSX.writeFile(wb, options.fileName || 'Export.xlsx');
+}
+
+/* ── Exports pour Graphique 1 : Weekly Load Rate vs Capacity ── */
+function exportCapToExcel() {
+  if (!currentProc) { alert('Veuillez sélectionner un processus'); return; }
+  if (typeof XLSX === 'undefined') { alert('Bibliothèque Excel non chargée.'); return; }
+
+  var weeksData = CAP_DATA[currentProc] || {};
+  var sorted = Object.keys(weeksData).sort();
+
+  var headers = ['Semaine', 'Machines', 'Heures requises (h)', 'Capacité ajustée (h)', 'Taux de charge (%)', 'Statut'];
+  var rows = [];
+  sorted.forEach(function(week) {
+    var d = weeksData[week];
+    var nbM = d.nb_machines || 1;
+    var wShifts = getWeekShifts(week);
+    var wDays = getWeekDays(week);
+    var capEff = Math.round(7.5 * wShifts * wDays * nbM * detailTaux / 100 * 10) / 10;
+    var taux = capEff > 0 ? Math.round(d.heures / capEff * 1000) / 10 : 0;
+    rows.push([week, nbM, Math.round(d.heures * 10) / 10, capEff, taux + '%', d.statut]);
+  });
+
+  createStyledExcelWorkbook({
+    subtitle: 'CAPACITY & LOAD RATE REPORT — ' + currentProc.toUpperCase(),
+    meta: 'Target Rate Process: ' + detailTaux + '% | Generé le: ' + new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString(),
+    headers: headers,
+    rows: rows,
+    colWidths: [14, 12, 22, 22, 20, 16],
+    sheetName: 'Taux de Charge',
+    fileName: 'Capacity_LoadRate_' + currentProc.replace(/[^a-zA-Z0-9_]/g, '_') + '_' + new Date().toISOString().slice(0,10) + '.xlsx'
+  });
+}
+
+function exportCapPNG() {
+  if (!currentProc) { alert('Veuillez sélectionner un processus'); return; }
+  var canvas = document.getElementById('capChart');
+  if (!canvas) { alert('Le graphique n\'est pas encore affiché.'); return; }
+
+  var tempCanvas = document.createElement('canvas');
+  var padding = 20; var titleH = 25;
+  tempCanvas.width = canvas.width + padding * 2;
+  tempCanvas.height = canvas.height + padding * 2 + titleH;
+  var ctx = tempCanvas.getContext('2d');
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+  ctx.fillStyle = '#374151';
+  ctx.font = 'bold 14px Arial';
+  ctx.fillText('Weekly Load Rate vs Capacity — ' + currentProc + ' (Target Rate: ' + detailTaux + '%)', padding, padding + 15);
+  ctx.drawImage(canvas, padding, padding + titleH);
+
+  var link = document.createElement('a');
+  link.download = 'LoadRate_' + currentProc.replace(/[^a-zA-Z0-9_]/g, '_') + '_' + new Date().toISOString().slice(0,10) + '.png';
+  link.href = tempCanvas.toDataURL('image/png');
+  link.click();
+}
+
+function exportCapPDF() {
+  if (!currentProc) { alert('Veuillez sélectionner un processus'); return; }
+  if (typeof window.jspdf === 'undefined' && typeof jsPDF === 'undefined') { alert('jsPDF non chargé.'); return; }
+  var canvas = document.getElementById('capChart');
+  if (!canvas) { alert('Le graphique n\'est pas encore affiché.'); return; }
+
+  var PDFLib = window.jspdf ? window.jspdf.jsPDF : jsPDF;
+  var pdf = new PDFLib({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  var pageW = 297; var pageH = 210; var margin = 15;
+
+  // Header Banner
+  pdf.setFillColor(208, 2, 27); // Lear Red
+  pdf.rect(margin, 12, 6, 14, 'F');
+
+  pdf.setFontSize(16); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(30, 41, 59);
+  pdf.text('LEAR CORPORATION — Capacity Report', margin + 10, 18);
+
+  pdf.setFontSize(10); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(208, 2, 27);
+  pdf.text('Weekly Load Rate vs Capacity — ' + currentProc, margin + 10, 24);
+
+  pdf.setFontSize(8.5); pdf.setFont('helvetica', 'normal'); pdf.setTextColor(100, 116, 139);
+  pdf.text('Process Target Rate: ' + detailTaux + '% | Exporté le: ' + new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString(), margin, 32);
+
+  // Line separator
+  pdf.setDrawColor(226, 232, 240); pdf.setLineWidth(0.5);
+  pdf.line(margin, 35, pageW - margin, 35);
+
+  // Render Chart with exact aspect ratio
+  var imgData = canvas.toDataURL('image/png');
+  var imgW = pageW - (margin * 2);
+  var imgH = (canvas.height / canvas.width) * imgW;
+  if (imgH > 145) imgH = 145;
+
+  pdf.addImage(imgData, 'PNG', margin, 38, imgW, imgH);
+  pdf.save('LoadRate_' + currentProc.replace(/[^a-zA-Z0-9_]/g, '_') + '_' + new Date().toISOString().slice(0,10) + '.pdf');
+}
+
+/* ── Toggle entre mode Barres et mode Courbe pour le graphique Load Rate ── */
+function toggleCapChartType() {
+  capChartType = (capChartType === 'bar') ? 'line' : 'bar';
+  var btnLabel = document.getElementById('capChartTypeLabel');
+  var btnIcon  = document.getElementById('capChartTypeIcon');
+  if (btnLabel) btnLabel.textContent = (capChartType === 'bar') ? 'Vue Courbe' : 'Vue Barres';
+  if (btnIcon)  btnIcon.className = (capChartType === 'bar') ? 'fa-solid fa-chart-line' : 'fa-solid fa-chart-column';
+  if (currentProc) {
+    var weeksData = CAP_DATA[currentProc] || {};
+    var sorted    = Object.keys(weeksData).sort();
+    var statut    = document.getElementById('filterStatut').value;
+    renderCapChart(currentProc, weeksData, sorted, statut);
+  }
+}
+
+/* ── Exports pour Graphique 2 : Employees Needed vs Current ── */
+function exportEmpToExcel() {
+  if (!currentProc) { alert('Veuillez sélectionner un processus'); return; }
+  if (typeof XLSX === 'undefined') { alert('Bibliothèque Excel non chargée.'); return; }
+
+  var weeksData = CAP_DATA[currentProc] || {};
+  var sorted = Object.keys(weeksData).sort();
+  var empByWeek = computeEmpByWeek(weeksData, sorted);
+
+  var headers = ['Semaine', 'Employés nécessaires (taux cible)', 'Effectif actuel (configuré)', 'Écart / Delta', 'Statut Effectif'];
+  var rows = [];
+  sorted.forEach(function(week) {
+    var e = empByWeek[week];
+    var delta = e.current - e.needed;
+    var statusText = delta >= 0 ? 'OK' : 'SOUS-EFFECTIF (' + delta + ')';
+    rows.push([week, e.needed, e.current, (delta >= 0 ? '+' : '') + delta, statusText]);
+  });
+
+  createStyledExcelWorkbook({
+    subtitle: 'STAFFING & EMPLOYEES REPORT — ' + currentProc.toUpperCase(),
+    meta: 'Process Target: ' + detailTaux + '% | Employee Target: ' + empTaux + '% | Generé le: ' + new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString(),
+    headers: headers,
+    rows: rows,
+    colWidths: [14, 30, 26, 16, 22],
+    sheetName: 'Effectif & Employés',
+    fileName: 'Capacity_Employees_' + currentProc.replace(/[^a-zA-Z0-9_]/g, '_') + '_' + new Date().toISOString().slice(0,10) + '.xlsx'
+  });
+}
+
+function exportEmpPNG() {
+  if (!currentProc) { alert('Veuillez sélectionner un processus'); return; }
+  var canvas = document.getElementById('empChart');
+  if (!canvas) { alert('Le graphique n\'est pas encore affiché.'); return; }
+
+  var tempCanvas = document.createElement('canvas');
+  var padding = 20; var titleH = 25;
+  tempCanvas.width = canvas.width + padding * 2;
+  tempCanvas.height = canvas.height + padding * 2 + titleH;
+  var ctx = tempCanvas.getContext('2d');
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+  ctx.fillStyle = '#374151';
+  ctx.font = 'bold 14px Arial';
+  ctx.fillText('Employees Needed vs Current — ' + currentProc + ' (Emp Target: ' + empTaux + '%)', padding, padding + 15);
+  ctx.drawImage(canvas, padding, padding + titleH);
+
+  var link = document.createElement('a');
+  link.download = 'Employees_' + currentProc.replace(/[^a-zA-Z0-9_]/g, '_') + '_' + new Date().toISOString().slice(0,10) + '.png';
+  link.href = tempCanvas.toDataURL('image/png');
+  link.click();
+}
+
+function exportEmpPDF() {
+  if (!currentProc) { alert('Veuillez sélectionner un processus'); return; }
+  if (typeof window.jspdf === 'undefined' && typeof jsPDF === 'undefined') { alert('jsPDF non chargé.'); return; }
+  var canvas = document.getElementById('empChart');
+  if (!canvas) { alert('Le graphique n\'est pas encore affiché.'); return; }
+
+  var PDFLib = window.jspdf ? window.jspdf.jsPDF : jsPDF;
+  var pdf = new PDFLib({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  var pageW = 297; var pageH = 210; var margin = 15;
+
+  // Header Banner
+  pdf.setFillColor(208, 2, 27); // Lear Red
+  pdf.rect(margin, 12, 6, 14, 'F');
+
+  pdf.setFontSize(16); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(30, 41, 59);
+  pdf.text('LEAR CORPORATION — Staffing Report', margin + 10, 18);
+
+  pdf.setFontSize(10); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(208, 2, 27);
+  pdf.text('Employees Needed vs Current — ' + currentProc, margin + 10, 24);
+
+  pdf.setFontSize(8.5); pdf.setFont('helvetica', 'normal'); pdf.setTextColor(100, 116, 139);
+  pdf.text('Process Target: ' + detailTaux + '% | Employee Target: ' + empTaux + '% | Exporté le: ' + new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString(), margin, 32);
+
+  // Line separator
+  pdf.setDrawColor(226, 232, 240); pdf.setLineWidth(0.5);
+  pdf.line(margin, 35, pageW - margin, 35);
+
+  // Render Chart with exact aspect ratio
+  var imgData = canvas.toDataURL('image/png');
+  var imgW = pageW - (margin * 2);
+  var imgH = (canvas.height / canvas.width) * imgW;
+  if (imgH > 145) imgH = 145;
+
+  pdf.addImage(imgData, 'PNG', margin, 38, imgW, imgH);
+  pdf.save('Employees_' + currentProc.replace(/[^a-zA-Z0-9_]/g, '_') + '_' + new Date().toISOString().slice(0,10) + '.pdf');
+}
+var daysByWeek    = {};  // { "202630": 6, ... } override days par semaine
+var plantLoadCombinedChart = null;
+var procLoadChart  = null;
+var SIM_STATE     = {}; // état machines simulées
+
+/* ── Plugin Chart.js : Affiche toujours les données sur les points de courbe ── */
+var alwaysShowDataLabels = {
+  id: 'alwaysShowDataLabels',
+  afterDatasetsDraw: function(chart) {
+    try {
+      var opts = (chart.options.plugins && chart.options.plugins.alwaysShowDataLabels) || {};
+      if (opts.display === false) return;
+
+      var ctx = chart.ctx;
+      ctx.save();
+
+      chart.data.datasets.forEach(function(dataset, datasetIndex) {
+        if (dataset.skipDataLabels || (opts.datasetIndex !== undefined && opts.datasetIndex !== datasetIndex)) {
+          return;
+        }
+        var meta = chart.getDatasetMeta(datasetIndex);
+        if (!meta || meta.hidden || !meta.data) return;
+
+        meta.data.forEach(function(element, index) {
+          var val = dataset.data[index];
+          if (val === null || val === undefined) return;
+
+          var text = '';
+          try {
+            if (typeof opts.formatter === 'function') {
+              text = opts.formatter(val, index, datasetIndex, chart);
+            } else {
+              text = typeof val === 'number' ? val.toLocaleString('fr-FR') : val;
+            }
+          } catch (err) {
+            text = typeof val === 'number' ? val.toLocaleString('fr-FR') : val;
+          }
+
+          if (!text) return;
+
+          var x = element.x;
+          var y = element.y;
+          if (isNaN(x) || isNaN(y)) return;
+
+          ctx.font = opts.font || 'bold 10px system-ui, -apple-system, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+
+          var textStr = String(text);
+          var metrics = ctx.measureText(textStr);
+          var textWidth = metrics.width;
+          var padX = 5;
+          var boxHeight = 17;
+          var boxWidth = textWidth + padX * 2;
+          var boxX = x - boxWidth / 2;
+          var boxY = y - 23; // au-dessus du point
+
+          // Fond badge blanc avec bordure de couleur
+          ctx.fillStyle = opts.backgroundColor || 'rgba(255, 255, 255, 0.93)';
+          ctx.strokeStyle = opts.borderColor || dataset.borderColor || '#D0021B';
+          ctx.lineWidth = 1.2;
+
+          ctx.beginPath();
+          if (ctx.roundRect) {
+            ctx.roundRect(boxX, boxY, boxWidth, boxHeight, 4);
+          } else {
+            ctx.rect(boxX, boxY, boxWidth, boxHeight);
+          }
+          ctx.fill();
+          ctx.stroke();
+
+          // Texte de la donnée
+          ctx.fillStyle = opts.color || '#1A3A5C';
+          ctx.fillText(textStr, x, boxY + boxHeight / 2 + 1);
+        });
+      });
+      ctx.restore();
+    } catch (e) {
+      console.warn('alwaysShowDataLabels plugin error:', e);
+    }
+  }
+};
+if (window.Chart) {
+  Chart.register(alwaysShowDataLabels);
+}
+
+/* ── Aide i18n (labels déjà en anglais, passthrough) ── */
+function t(s) { return s; }
+
+/* ── Gestion des Onglets (Segmented Control) ── */
+function switchTab(tabId) {
+  document.querySelectorAll('.segment-btn').forEach(function(btn){ btn.classList.remove('active'); });
+  document.querySelectorAll('.cap-tab-content').forEach(function(c){ c.style.display = 'none'; });
+
+  if (tabId === 'matrix') {
+    // Matrix tab removed — redirect to detail
+    tabId = 'detail';
+  }
+
+  if (tabId === 'detail') {
+    document.getElementById('btnTabDetail').classList.add('active');
+    document.getElementById('tabContentDetail').style.display = 'block';
+    if (!currentProc) {
+      var first = document.querySelector('.cap-process-item');
+      if (first) selectProcess(first, first.getAttribute('data-process'));
+    }
+  } else if (tabId === 'charts') {
+    document.getElementById('btnTabCharts').classList.add('active');
+    document.getElementById('tabContentHall1').style.display = 'block';
+    renderGlobalChartsHall1();
+  } else if (tabId === 'simulation') {
+    document.getElementById('btnTabSimulation').classList.add('active');
+    document.getElementById('tabContentSimulation').style.display = 'block';
+    initSimulation();
+  } else if (tabId === 'workcenter') {
+    document.getElementById('btnTabWorkCenter').classList.add('active');
+    document.getElementById('tabContentWorkCenter').style.display = 'block';
+    renderWorkCenterChart();
+  }
+}
+
+var workCenterChart     = null;
+var workCenterChartType = 'bar'; // 'bar' ou 'line'
+
+function toggleWorkCenterChartType() {
+  workCenterChartType = (workCenterChartType === 'bar') ? 'line' : 'bar';
+  var btnLabel = document.getElementById('workCenterChartTypeLabel');
+  var btnIcon  = document.getElementById('workCenterChartTypeIcon');
+  if (btnLabel) btnLabel.textContent = (workCenterChartType === 'bar') ? 'Vue Courbe' : 'Vue Barres';
+  if (btnIcon)  btnIcon.className = (workCenterChartType === 'bar') ? 'fa-solid fa-chart-line' : 'fa-solid fa-chart-column';
+  renderWorkCenterChart();
+}
+
+/* ── Graphique : Nombre d'employés par Work Center (code circulé sur la carte process) ── */
+function renderWorkCenterChart() {
+  var labels    = WORK_CENTERS.map(function(p) { return p.work_ctr || p.name; });
+  var empValues = WORK_CENTERS.map(function(p) { return p.nb_employees; });
+  var WC_COLOR  = '#1565C0';
+
+  var dataset = {
+    label: 'Employés totaux',
+    data: empValues,
+    borderRadius: 4,
+    maxBarThickness: 48
+  };
+  if (workCenterChartType === 'line') {
+    dataset.borderColor         = WC_COLOR;
+    dataset.backgroundColor     = 'rgba(21,101,192,0.09)';
+    dataset.fill                = true;
+    dataset.tension             = 0.3;
+    dataset.pointRadius         = 6;
+    dataset.pointBackgroundColor = WC_COLOR;
+    dataset.pointBorderColor    = '#fff';
+    dataset.pointBorderWidth    = 2;
+    dataset.borderWidth         = 2.5;
+  } else {
+    dataset.backgroundColor = WC_COLOR;
+  }
+
+  var ctx = document.getElementById('chartWorkCenterEmployees');
+  if (!ctx) return;
+  if (workCenterChart) workCenterChart.destroy();
+  workCenterChart = new Chart(ctx, {
+    type: workCenterChartType,
+    data: {
+      labels: labels,
+      datasets: [dataset]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        alwaysShowDataLabels: {
+          datasetIndex: 0,
+          formatter: function(val) { return val + ' emp.'; }
+        },
+        tooltip: { callbacks: { label: function(c) {
+          var p = WORK_CENTERS[c.dataIndex];
+          return [' ' + p.name, ' Employés : ' + c.raw + ' emp.', ' Machines : ' + p.nb_machines];
+        } } }
+      },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: '#6B7280', font: { size: 11 } } },
+        y: { beginAtZero: true, ticks: { color: '#6B7280', precision: 0 }, grid: { color: 'rgba(0,0,0,.05)' } }
+      }
+    }
+  });
+}
+
+/* ── Ouvre la vue détail d'un processus spécifique depuis n'importe quelle carte ── */
+function openProcessDetail(procName) {
+  switchTab('detail');
+  var targetItem = null;
+  document.querySelectorAll('.cap-process-item').forEach(function(item) {
+    if (item.getAttribute('data-process') === procName) {
+      targetItem = item;
+    }
+  });
+  selectProcess(targetItem, procName);
+}
+
+/* ── Ouvre directement un onglet via l'URL (ex: /capacity#hall1), utilisé par le
+   chatbot pour amener l'utilisateur droit sur les courbes Hall 1 ── */
+if (location.hash === '#hall1' || location.hash === '#charts') {
+  switchTab('charts');
+} else if (location.hash === '#simulation') {
+  switchTab('simulation');
+}
+
+/* ── Gestion du Mode d'Affichage de la Matrice (Mixte, Heures, Pièces) ── */
+function setMatrixMode(mode) {
+  var table = document.getElementById('matrixTable');
+  var btns  = document.querySelectorAll('.mode-pill');
+  btns.forEach(function(b){ b.classList.remove('active'); });
+
+  table.classList.remove('mode-mixed', 'mode-hours', 'mode-pieces');
+  table.classList.add('mode-' + mode);
+
+  if (mode === 'mixed') {
+    document.getElementById('modeBtnMixed').classList.add('active');
+  } else if (mode === 'hours') {
+    document.getElementById('modeBtnHours').classList.add('active');
+  } else if (mode === 'pieces') {
+    document.getElementById('modeBtnPieces').classList.add('active');
+  }
+}
+
+/* ── Filtrage de la Matrice Globale ── */
+function filterMatrixTable() {
+  var q = (document.getElementById('matrixSearch').value || '').toLowerCase().trim();
+  var statut = document.getElementById('matrixFilterStatut').value;
+  var rows = document.querySelectorAll('#matrixTableBody .matrix-row');
+
+  rows.forEach(function(r) {
+    var procName = r.getAttribute('data-process') || '';
+    var rStatut  = r.getAttribute('data-statut')  || '';
+
+    var matchSearch = !q || procName.includes(q);
+    var matchStatut = !statut || rStatut === statut;
+
+    r.style.display = (matchSearch && matchStatut) ? '' : 'none';
+  });
+}
+
+var TAUX_STORAGE_KEY     = 'capacity_detailTauxByProc';
+var EMP_TAUX_STORAGE_KEY = 'capacity_empTauxByProc';
+
+function loadTauxByProc(key) {
+  try {
+    var raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : {};
+  } catch (e) { return {}; }
+}
+function saveTauxByProc(key, map) {
+  try { localStorage.setItem(key, JSON.stringify(map)); } catch (e) {}
+}
+
+var detailTauxByProc = loadTauxByProc(TAUX_STORAGE_KEY);     // Target rate (Capacité) personnalisé par processus — persisté (localStorage)
+var empTauxByProc    = loadTauxByProc(EMP_TAUX_STORAGE_KEY); // Target rate (Employés) personnalisé par processus — persisté (localStorage)
+
+/* ── Contrôle taux utilisation dans le panneau détail ── */
+function setDetailTaux(val) {
+  detailTaux = val;
+  if (currentProc) {
+    detailTauxByProc[currentProc] = val;
+    saveTauxByProc(TAUX_STORAGE_KEY, detailTauxByProc);
+  }
+  var slider = document.getElementById('detailTauxSlider');
+  var label  = document.getElementById('detailTauxLabel');
+  if (slider) slider.value = val;
+  if (label)  label.textContent = val;
+  // Mise à jour des pills
+  document.querySelectorAll('.detail-taux-pill').forEach(function(p){
+    var isActive = parseInt(p.textContent) === val;
+    p.style.background     = isActive ? '#D0021B' : 'var(--surface)';
+    p.style.color          = isActive ? '#fff'    : 'var(--text-secondary)';
+    p.style.borderColor    = isActive ? '#D0021B' : 'var(--border)';
+  });
+  if (currentProc) {
+    document.querySelectorAll('.sim-proc-card').forEach(function(c) {
+      if (c.getAttribute('data-process') === currentProc) {
+        var sl = c.querySelector('.sim-taux-slider');
+        var bd = c.querySelector('.sim-taux-badge');
+        if (sl) sl.value = val;
+        if (bd) bd.textContent = val + '%';
+        updateSimCard(c);
+      }
+    });
+    renderDetail(currentProc);
+  }
+}
+
+function onDetailTauxChange(val) {
+  setDetailTaux(parseInt(val));
+}
+
+/* ── Contrôle taux utilisation pour les employés ── */
+function setEmpTaux(val) {
+  empTaux = val;
+  if (currentProc) {
+    empTauxByProc[currentProc] = val;
+    saveTauxByProc(EMP_TAUX_STORAGE_KEY, empTauxByProc);
+  }
+  var slider = document.getElementById('empTauxSlider');
+  var label  = document.getElementById('empTauxLabel');
+  if (slider) slider.value = val;
+  if (label)  label.textContent = val;
+  // Mise à jour des pills
+  document.querySelectorAll('.emp-taux-pill').forEach(function(p){
+    var isActive = parseInt(p.textContent) === val;
+    p.style.background     = isActive ? '#D0021B' : 'var(--surface)';
+    p.style.color          = isActive ? '#fff'    : 'var(--text-secondary)';
+    p.style.borderColor    = isActive ? '#D0021B' : 'var(--border)';
+  });
+  if (currentProc) {
+     var weeksData = CAP_DATA[currentProc] || {};
+     var sorted    = Object.keys(weeksData).sort();
+     var statut    = document.getElementById('filterStatut') ? document.getElementById('filterStatut').value : '';
+     var empByWeek = computeEmpByWeek(weeksData, sorted);
+     renderEmpWeeklyInputs(sorted, empByWeek);
+     renderEmployeesChart(sorted, empByWeek, statut);
+  }
+}
+
+function onEmpTauxChange(val) {
+  setEmpTaux(parseInt(val));
+}
+
+/* ── Contrôle du nombre de shifts (set all weeks) ── */
+function changeShifts(delta) {
+  var newVal = nbShifts + delta;
+  if (newVal < 1) newVal = 1;
+  if (newVal > 5) newVal = 5;
+  nbShifts = newVal;
+  shiftsByWeek = {}; // reset all per-week overrides
+  if (currentProc) renderDetail(currentProc);
+}
+
+function getWeekShifts(week) {
+  return Object.prototype.hasOwnProperty.call(shiftsByWeek, week) ? shiftsByWeek[week] : nbShifts;
+}
+
+function onWeekShiftChange(week, val) {
+  var n = parseInt(val, 10);
+  if (n >= 1 && n <= 5) {
+    shiftsByWeek[week] = n;
+  } else {
+    delete shiftsByWeek[week];
+  }
+  if (currentProc) renderDetail(currentProc);
+}
+
+/* ── Contrôle du nombre de jours (set all weeks) ── */
+function changeDays(delta) {
+  var newVal = nbDays + delta;
+  if (newVal < 1) newVal = 1;
+  if (newVal > 7) newVal = 7;
+  nbDays = newVal;
+  daysByWeek = {}; // reset all per-week overrides
+  if (currentProc) renderDetail(currentProc);
+}
+
+function getWeekDays(week) {
+  return Object.prototype.hasOwnProperty.call(daysByWeek, week) ? daysByWeek[week] : nbDays;
+}
+
+function onWeekDayChange(week, val) {
+  var n = parseInt(val, 10);
+  if (n >= 1 && n <= 7) {
+    daysByWeek[week] = n;
+  } else {
+    delete daysByWeek[week];
+  }
+  if (currentProc) renderDetail(currentProc);
+}
+
+/* ── Sélection d'un Process ── */
+function selectProcess(el, processName) {
+  document.querySelectorAll('.cap-process-item').forEach(function(i){ i.classList.remove('active'); });
+  if (el) el.classList.add('active');
+  currentProc = processName;
+  empOverrideByWeek = {}; // repart de l'effectif réel à chaque changement de process
+  shiftsByWeek = {};      // reset shifts overrides
+  daysByWeek = {};        // reset days overrides
+  
+  // Charge le target rate spécifique à ce processus
+  detailTaux = detailTauxByProc[processName] !== undefined ? detailTauxByProc[processName] : 100;
+  empTaux    = empTauxByProc[processName] !== undefined ? empTauxByProc[processName] : 100;
+
+  var sliderC = document.getElementById('detailTauxSlider');
+  var labelC  = document.getElementById('detailTauxLabel');
+  if (sliderC) sliderC.value = detailTaux;
+  if (labelC)  labelC.textContent = detailTaux;
+  document.querySelectorAll('.detail-taux-pill').forEach(function(p){
+    var isActive = parseInt(p.textContent) === detailTaux;
+    p.style.background  = isActive ? '#D0021B' : 'var(--surface)';
+    p.style.color       = isActive ? '#fff'    : 'var(--text-secondary)';
+    p.style.borderColor = isActive ? '#D0021B' : 'var(--border)';
+  });
+
+  var sliderE = document.getElementById('empTauxSlider');
+  var labelE  = document.getElementById('empTauxLabel');
+  if (sliderE) sliderE.value = empTaux;
+  if (labelE)  labelE.textContent = empTaux;
+  document.querySelectorAll('.emp-taux-pill').forEach(function(p){
+    var isActive = parseInt(p.textContent) === empTaux;
+    p.style.background  = isActive ? '#D0021B' : 'var(--surface)';
+    p.style.color       = isActive ? '#fff'    : 'var(--text-secondary)';
+    p.style.borderColor = isActive ? '#D0021B' : 'var(--border)';
+  });
+
+  // Masquer automatiquement la liste lors de la sélection
+  var panel = document.getElementById('processPanel');
+  var btnShow = document.getElementById('btnShowProcessList');
+  var capSplit = document.getElementById('capSplit');
+  if (panel && btnShow && capSplit) {
+    panel.style.display = 'none';
+    btnShow.style.display = 'flex';
+    capSplit.classList.add('process-list-hidden');
+  }
+
+  renderDetail(processName);
+}
+
+/* ── Toggle liste des processus ── */
+function toggleProcessList() {
+  var panel = document.getElementById('processPanel');
+  var btnShow = document.getElementById('btnShowProcessList');
+  var capSplit = document.getElementById('capSplit');
+  if (panel.style.display === 'none') {
+    panel.style.display = 'block';
+    btnShow.style.display = 'none';
+    capSplit.classList.remove('process-list-hidden');
+  } else {
+    panel.style.display = 'none';
+    btnShow.style.display = 'flex';
+    capSplit.classList.add('process-list-hidden');
+  }
+}
+
+/* ── Contrôle manuel de l'effectif, semaine par semaine, dans le graphique employés ──
+   Important : "Employés nécessaires" est calculé UNE FOIS à partir de l'effectif RÉEL
+   des données (defaultEmp), jamais à partir de la valeur modifiée (curEmp). Sinon, comme
+   les deux évoluent en même temps, l'écart entre "nécessaires" et "actuel" ne se referme
+   jamais (multiplier curEmp fait aussi grimper "nécessaires" dans les mêmes proportions).
+   "Nécessaires" est donc une cible FIXE ; "Actuel" est la valeur éditable qu'on compare à cette cible. */
+var BACKEND_SHIFT_DAYS = 15; // 3 shifts × 5 jours : hypothèse utilisée par le backend pour nb_employees_needed (37.5h/employé/semaine)
+
+function computeEmpByWeek(weeksData, sorted) {
+  var result = {};
+  sorted.forEach(function(week) {
+    var d      = weeksData[week];
+    var nbM    = d.nb_machines || 1;
+    var wShifts = getWeekShifts(week);
+    var wDays   = getWeekDays(week);
+    var defaultEmp = (d.nb_employees !== undefined && d.nb_employees > 0) ? d.nb_employees : (nbM * wShifts);
+    var curEmp = Object.prototype.hasOwnProperty.call(empOverrideByWeek, week) ? empOverrideByWeek[week] : defaultEmp;
+
+    // Besoin réel de la semaine calculé côté backend à partir des vrais employés
+    // nécessaires par article (Σ heures_article × employés_article ÷ 37.5h), pas d'une
+    // règle générique "1 opérateur/machine" appliquée uniformément à toutes les heures.
+    var baseNeeded = (d.nb_employees_needed !== undefined) ? d.nb_employees_needed : defaultEmp;
+
+    // Si moins de shifts/jours sont simulés cette semaine, le même volume d'heures doit
+    // être couvert sur un temps plus court → il faut plus de monde en simultané.
+    var shiftDayRatio = (wShifts > 0 && wDays > 0) ? (BACKEND_SHIFT_DAYS / (wShifts * wDays)) : 1;
+
+    // Target rate : viser moins que 100% de la capacité (marge de sécurité) demande plus d'effectif.
+    var processTauxFrac = (detailTaux > 0 ? detailTaux : 100) / 100;
+    var empTauxFrac      = (empTaux > 0 ? empTaux : 100) / 100;
+
+    var empNeeded    = Math.ceil(baseNeeded * shiftDayRatio / processTauxFrac / empTauxFrac);
+    var empNeeded100 = Math.ceil(baseNeeded * shiftDayRatio / processTauxFrac);
+
+    result[week] = { current: curEmp, needed: empNeeded, needed100: empNeeded100, isOverridden: curEmp !== defaultEmp };
+  });
+  return result;
+}
+
+/* Construit la rangée de mini-inputs (un par semaine) sous le titre du graphique employés */
+function renderEmpWeeklyInputs(sorted, empByWeek) {
+  var box = document.getElementById('empWeeklyInputs');
+  if (!box) return;
+
+  var html = '';
+  sorted.forEach(function(week) {
+    var e = empByWeek[week];
+    html += '<div style="flex:1 1 0;min-width:0;text-align:center">';
+    html += '<input type="number" min="1" step="1" value="' + e.current + '" ' +
+      'onchange="onWeekEmpChange(\'' + week + '\', this.value)" ' +
+      'style="width:90%;max-width:44px;text-align:center;border:1.5px solid ' + (e.isOverridden ? '#F57C00' : 'var(--border)') + ';' +
+      'border-radius:6px;padding:.2rem 0;font-weight:700;font-size:.72rem;color:var(--text);background:var(--surface)">';
+    html += '</div>';
+  });
+  box.innerHTML = html;
+}
+
+function onWeekEmpChange(week, val) {
+  var n = parseInt(val, 10);
+  if (n > 0) {
+    empOverrideByWeek[week] = n;
+  } else {
+    delete empOverrideByWeek[week];
+  }
+  if (!currentProc) return;
+  var weeksData = CAP_DATA[currentProc] || {};
+  var sorted    = Object.keys(weeksData).sort();
+  var statut    = document.getElementById('filterStatut').value;
+  var empByWeek = computeEmpByWeek(weeksData, sorted);
+  renderEmpWeeklyInputs(sorted, empByWeek);
+  renderEmployeesChart(sorted, empByWeek, statut);
+}
+
+function resetEmpOverrides() {
+  empOverrideByWeek = {};
+  if (!currentProc) return;
+  var weeksData = CAP_DATA[currentProc] || {};
+  var sorted    = Object.keys(weeksData).sort();
+  var statut    = document.getElementById('filterStatut').value;
+  var empByWeek = computeEmpByWeek(weeksData, sorted);
+  renderEmpWeeklyInputs(sorted, empByWeek);
+  renderEmployeesChart(sorted, empByWeek, statut);
+}
+
+/* ── Rendu du Détail Semaine par Semaine ── */
+function renderDetail(processName) {
+  var weeks  = CAP_DATA[processName] || {};
+  var statut = document.getElementById('filterStatut').value;
+  var sorted = Object.keys(weeks).sort();
+
+  document.getElementById('detailTitle').innerHTML =
+    '<i class="fa-solid fa-gears" style="color:var(--primary)"></i> <strong style="color:var(--text)">' + processName + '</strong>';
+
+  var ok = 0, dep = 0, totalH = 0, totalPieces = 0;
+  sorted.forEach(function(w) {
+    var d = weeks[w];
+    d.statut === 'OK' ? ok++ : dep++;
+    totalH += d.heures;
+    totalPieces += (d.pieces || 0);
+  });
+
+  var empByWeek = computeEmpByWeek(weeks, sorted);
+
+  var firstWeek = sorted[0] ? weeks[sorted[0]] : {};
+  var nbMach    = firstWeek.nb_machines || 1;
+  var capHPerShiftDay = 7.5 * nbMach; // 7.5h × machines (pour 1 shift, 1 jour)
+  var capH      = Math.round(capHPerShiftDay * nbShifts * nbDays * detailTaux / 100 * 10) / 10;
+  var capHMax   = capHPerShiftDay * nbShifts * nbDays;
+  var curEmpTotal = (firstWeek.nb_employees !== undefined && firstWeek.nb_employees > 0) ? firstWeek.nb_employees : (nbMach * nbShifts);
+  var wctr      = firstWeek.work_ctr || '';
+
+  var html = '';
+  html += '<div class="detail-kpis">';
+  html += detailKpi('fa-calendar-week', sorted.length, 'Weeks', '#1A3A5C');
+  html += '<div class="detail-kpi" style="border-top:3px solid #1565C0;position:relative">';
+  html += '<div class="detail-kpi-icon" style="color:#1565C0"><i class="fa-solid fa-industry"></i></div>';
+  html += '<div class="detail-kpi-val" style="color:#1565C0" id="kpiMachVal">' + nbMach + '</div>';
+  html += '<div class="detail-kpi-label">N of Machines</div>';
+  html += '<button class="kpi-edit-btn" onclick="openEditMachines(\'' + processName.replace(/'/g,"\\'") + '\',' + nbMach + ',\'' + wctr + '\')" title="Modifier machines">';
+  html += '<i class="fa-solid fa-pen-to-square"></i></button>';
+  html += '</div>';
+  html += detailKpi('fa-shapes', totalPieces.toLocaleString('en-US') + ' pcs', 'Volume Parts', '#1565C0');
+  html += detailKpi('fa-users', curEmpTotal, 'Employees (' + nbMach + ' mach × ' + nbShifts + ' shifts)', '#6C3FA0');
+  html += detailKpi('fa-user-gear', (firstWeek.emp_per_machine || 1).toLocaleString('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2}), 'Emp./Machine (EDI)', '#D97706');
+  html += detailKpi('fa-circle-check', ok, 'Weeks OK', '#2E7D32');
+  html += detailKpi('fa-triangle-exclamation', dep, 'Overloads', dep > 0 ? '#D0021B' : '#9E9E9E');
+  html += detailKpi('fa-clock', capH + 'h <small style="color:var(--text-muted)">(' + detailTaux + '%)</small>', 'Target cap./week', '#D0021B');
+  html += '</div>';
+
+  html += '<div class="sap-table-wrapper" style="margin-top:.75rem">';
+  html += '<table class="sap-table cap-detail-table" id="detailTable">';
+  html += '<thead><tr>';
+  html += '<th class="th-num">#</th>';
+  html += '<th data-i18n="Semaine">' + t('Week') + '</th>';
+  html += '<th class="text-center"><i class="fa-solid fa-industry"></i> <span data-i18n="Machines">' + t('Machines') + '</span></th>';
+  html += '<th class="text-center"><i class="fa-solid fa-boxes-stacked"></i> <span data-i18n="Qté parts">' + t('Qty Parts') + '</span></th>';
+  html += '<th class="th-center" data-i18n="Required Hours">' + t('Required Hours') + '</th>';
+  html += '<th class="text-center"><i class="fa-solid fa-users"></i> <span data-i18n="Employés">' + t('Employees') + '</span></th>';
+  html += '<th class="th-center"><i class="fa-solid fa-layer-group"></i> ' + t('Shifts') + ' <span id="shiftsBadge" style="display:inline-flex;align-items:center;gap:4px;background:var(--surface-2);border:1.5px solid var(--border);border-radius:20px;padding:1px 6px;font-size:.72rem;font-weight:700;margin-left:4px">' +
+    '<button type="button" onclick="changeShifts(-1)" style="border:none;background:none;cursor:pointer;color:#D0021B;font-weight:900;font-size:.9rem;line-height:1;padding:0 2px">−</button>' +
+    '<span id="shiftsVal">' + nbShifts + '</span>' +
+    '<button type="button" onclick="changeShifts(1)" style="border:none;background:none;cursor:pointer;color:#D0021B;font-weight:900;font-size:.9rem;line-height:1;padding:0 2px">+</button>' +
+  '</span></th>';
+  html += '<th class="th-center"><i class="fa-solid fa-calendar-day"></i> ' + t('Days') + ' <span id="daysBadge" style="display:inline-flex;align-items:center;gap:4px;background:var(--surface-2);border:1.5px solid var(--border);border-radius:20px;padding:1px 6px;font-size:.72rem;font-weight:700;margin-left:4px">' +
+    '<button type="button" onclick="changeDays(-1)" style="border:none;background:none;cursor:pointer;color:#D0021B;font-weight:900;font-size:.9rem;line-height:1;padding:0 2px">−</button>' +
+    '<span id="daysVal">' + nbDays + '</span>' +
+    '<button type="button" onclick="changeDays(1)" style="border:none;background:none;cursor:pointer;color:#D0021B;font-weight:900;font-size:.9rem;line-height:1;padding:0 2px">+</button>' +
+  '</span></th>';
+  html += '<th class="th-center" data-i18n="Capacity (h)">' + t('Capacity (h)') + '</th>';
+  html += '<th class="th-center" data-i18n="Marge (h)">' + t('Margin (h)') + '</th>';
+  html += '<th class="th-center" data-i18n="Load rate">' + t('Load Rate') + '</th>';
+  html += '<th class="th-center" data-i18n="Statut">' + t('Status') + '</th>';
+  html += '</tr></thead><tbody id="detailTableBody">';
+
+  var idx = 0;
+  sorted.forEach(function(week) {
+    var d = weeks[week];
+    if (statut && d.statut !== statut) return;
+    idx++;
+    var wShifts  = getWeekShifts(week);
+    var wDays    = getWeekDays(week);
+    var capReal  = Math.round(7.5 * wShifts * wDays * nbMach * detailTaux / 100 * 10) / 10;
+    var marge    = Math.round((capReal - d.heures) * 10) / 10;
+    var taux     = capReal > 0 ? Math.round(d.heures / capReal * 1000) / 10 : 0;
+    var isOver   = d.heures > capReal;
+    var statRow  = isOver ? 'DEPASSEMENT' : 'OK';
+    var tClass   = taux > 100 ? 'taux-over' : (taux > 80 ? 'taux-warn' : 'taux-ok');
+    var barW     = Math.min(taux, 100);
+    var barCol   = taux > 100 ? '#D0021B' : (taux > 80 ? '#F57C00' : '#2E7D32');
+    var rowCls   = idx % 2 === 0 ? 'row-even' : 'row-odd';
+    var pieces   = d.pieces ? d.pieces.toLocaleString('fr-FR') : '—';
+    var curEmp   = empByWeek[week] ? empByWeek[week].needed : (nbMach * wShifts);
+    var isShiftOverride = Object.prototype.hasOwnProperty.call(shiftsByWeek, week);
+    var isDayOverride   = Object.prototype.hasOwnProperty.call(daysByWeek, week);
+
+    html += '<tr class="sap-row cap-row ' + rowCls + '" data-statut="' + statRow + '">';
+    html += '<td class="td-num">' + idx + '</td>';
+    html += '<td><span class="week-badge">S' + week + '</span></td>';
+    html += '<td class="text-center"><strong style="color:#1A3A5C">' + nbMach + '</strong></td>';
+    html += '<td class="text-center"><span class="qty-pill">' + pieces + '</span></td>';
+    html += '<td class="text-center ' + (isOver ? 'td-danger' : '') + '"><strong>' + d.heures.toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + '</strong> h</td>';
+    html += '<td class="text-center"><strong style="color:#6C3FA0">' + curEmp + '</strong></td>';
+    html += '<td class="text-center"><input type="number" min="1" max="5" step="1" value="' + wShifts + '" ' +
+      'onchange="onWeekShiftChange(\'' + week + '\', this.value)" ' +
+      'style="width:42px;text-align:center;border:1.5px solid ' + (isShiftOverride ? '#F57C00' : 'var(--border)') + ';' +
+      'border-radius:6px;padding:.2rem 0;font-weight:700;font-size:.78rem;color:#1565C0;background:var(--surface)"></td>';
+    html += '<td class="text-center"><input type="number" min="1" max="7" step="1" value="' + wDays + '" ' +
+      'onchange="onWeekDayChange(\'' + week + '\', this.value)" ' +
+      'style="width:42px;text-align:center;border:1.5px solid ' + (isDayOverride ? '#F57C00' : 'var(--border)') + ';' +
+      'border-radius:6px;padding:.2rem 0;font-weight:700;font-size:.78rem;color:#1565C0;background:var(--surface)"></td>';
+    html += '<td class="text-center"><strong>' + capReal + '</strong> h <small style="color:var(--text-muted)">(' + detailTaux + '% × ' + wShifts + 'sh × ' + wDays + 'd)</small></td>';
+    html += '<td class="text-center ' + (marge < 0 ? 'td-danger' : 'td-success') + '">' + (marge > 0 ? '+' : '') + marge.toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + ' h</td>';
+    html += '<td class="text-center"><div class="taux-bar-wrap">';
+    html += '<div class="taux-bar" style="width:' + barW + '%;background:' + barCol + '"></div>';
+    html += '<span class="taux-label ' + tClass + '">' + taux + '%</span></div></td>';
+    html += '<td class="text-center">';
+    if (!isOver) {
+      html += '<span class="cap-badge cap-ok"><i class="fa-solid fa-circle-check"></i> ' + t('All OK') + '</span>';
+    } else {
+      html += '<span class="cap-badge cap-dep"><i class="fa-solid fa-triangle-exclamation"></i> ' + t('Overload') + '</span>';
+    }
+    html += '</td></tr>';
+  });
+
+  if (idx === 0) {
+    html += '<tr><td colspan="12" style="text-align:center;padding:1.5rem;color:var(--text-muted)">No weeks for this filter.</td></tr>';
+  }
+
+  html += '</tbody>';
+  // Footer avec capacité basée sur le taux cible × shifts par semaine × days par semaine
+  var totalCapReal = 0;
+  sorted.forEach(function(w) {
+    var ws = getWeekShifts(w);
+    var wd = getWeekDays(w);
+    totalCapReal += Math.round(7.5 * ws * wd * nbMach * detailTaux / 100 * 10) / 10;
+  });
+  var totalMarge   = Math.round((totalCapReal - totalH) * 10) / 10;
+  var tauxMoy      = totalCapReal > 0 ? Math.round(totalH / totalCapReal * 1000) / 10 : 0;
+
+  html += '<tfoot><tr class="sap-footer">';
+  html += '<td colspan="2"><strong>TOTAL / AVG.</strong></td>';
+  html += '<td class="text-center"><strong>' + nbMach + '</strong></td>';
+  html += '<td class="text-center"><strong>' + totalPieces.toLocaleString('fr-FR') + '</strong> <small style="color:var(--text-muted)">pcs</small></td>';
+  html += '<td class="text-center"><strong>' + (Math.round(totalH*10)/10).toLocaleString('fr-FR') + ' h</strong></td>';
+  html += '<td class="text-center"><strong style="color:#6C3FA0">—</strong></td>';
+  html += '<td class="text-center"><strong style="color:#1565C0">—</strong></td>';
+  html += '<td class="text-center"><strong style="color:#1565C0">—</strong></td>';
+  html += '<td class="text-center"><strong>' + totalCapReal.toLocaleString('fr-FR') + ' h</strong></td>';
+  html += '<td class="text-center ' + (totalMarge < 0 ? 'td-danger' : 'td-success') + '">';
+  html += '<strong>' + (totalMarge > 0 ? '+' : '') + totalMarge.toLocaleString('fr-FR') + ' h</strong></td>';
+  html += '<td class="text-center"><span class="taux-label ' + (tauxMoy > 100 ? 'taux-over' : (tauxMoy > 80 ? 'taux-warn' : 'taux-ok')) + '">';
+  html += tauxMoy + '% avg.</span></td>';
+  html += '<td class="text-center"><span class="cap-badge ' + (dep > 0 ? 'cap-dep' : 'cap-ok') + '">';
+  html += dep > 0 ? dep + ' overl.' : 'All OK';
+  html += '</span></td></tr></tfoot></table></div>';
+
+  document.getElementById('detailBody').innerHTML = html;
+  renderCapChart(processName, weeks, sorted, statut);
+
+  var empByWeek = computeEmpByWeek(weeks, sorted);
+  renderEmpWeeklyInputs(sorted, empByWeek);
+  renderEmployeesChart(sorted, empByWeek, statut);
+}
+
+/* ── Graphique Load Rate par Process ── */
+function renderCapChart(processName, weeks, sorted, statutFilter) {
+  var wrap = document.getElementById('capChartWrap');
+  var ctx  = document.getElementById('capChart');
+  if (!wrap || !ctx) return;
+
+  var filteredWeeks = sorted.filter(function(w) {
+    return !statutFilter || weeks[w].statut === statutFilter;
+  });
+
+  if (filteredWeeks.length === 0) { wrap.style.display = 'none'; return; }
+  wrap.style.display = '';
+
+  var labels = filteredWeeks.map(function(w) { return 'S' + w; });
+  var taux   = filteredWeeks.map(function(w) {
+    var d     = weeks[w];
+    var capEff = Math.round((d.capacite || CAP_HEBDO) * detailTaux / 100 * 10) / 10;
+    return capEff > 0 ? Math.round(d.heures / capEff * 1000) / 10 : 0;
+  });
+  var colors = taux.map(function(t) {
+    return t > 100 ? '#D0021B' : (t > 80 ? '#F57C00' : '#2E7D32');
+  });
+
+  if (capChart) { capChart.destroy(); capChart = null; }
+
+  var datasetObj = {
+    label: 'Load rate (%)',
+    data: taux
+  };
+
+  if (capChartType === 'line') {
+    datasetObj.type = 'line';
+    datasetObj.borderColor = '#D0021B';
+    datasetObj.backgroundColor = 'rgba(208, 2, 27, 0.08)';
+    datasetObj.borderWidth = 2.5;
+    datasetObj.pointBackgroundColor = colors;
+    datasetObj.pointBorderColor = colors;
+    datasetObj.pointRadius = 5;
+    datasetObj.pointHoverRadius = 7;
+    datasetObj.fill = true;
+    datasetObj.tension = 0.3;
+  } else {
+    datasetObj.type = 'bar';
+    datasetObj.backgroundColor = colors;
+    datasetObj.borderRadius = 4;
+  }
+
+  capChart = new Chart(ctx, {
+    type: capChartType,
+    data: {
+      labels: labels,
+      datasets: [datasetObj]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        alwaysShowDataLabels: {
+          datasetIndex: 0,
+          formatter: function(val) {
+            return val + '%';
+          }
+        },
+        tooltip: {
+          callbacks: {
+            label: function(c) {
+              var w = filteredWeeks[c.dataIndex];
+              var d = weeks[w];
+              return ' ' + c.raw + '% — ' + d.heures + 'h requises / ' + d.capacite + 'h capacité';
+            }
+          }
+        }
+      },
+      scales: {
+        x: { grid: { display: false }, ticks: { font: { size: 10 } } },
+        y: {
+          grid: { color: 'rgba(0,0,0,.06)' },
+          ticks: { font: { size: 10 }, callback: function(v) { return v + '%'; } },
+          suggestedMax: Math.max(120, Math.max.apply(null, taux) + 15),
+          min: 0,
+        }
+      }
+    }
+  });
+}
+
+/* ── Graphique : employés nécessaires vs effectif actuel, par semaine (1 seul axe : personnes) ──
+   Style aligné sur "Taux de charge Hall 1" : courbe remplie + lignes de référence en pointillés.
+   Employés_nécessaires = Employés_actuels × Taux_réel(vs capacité 100%) ÷ Taux_cible */
+function renderEmployeesChart(sorted, empByWeek, statutFilter) {
+  var wrap = document.getElementById('empChartWrap');
+  var ctx  = document.getElementById('empChart');
+  if (!wrap || !ctx) return;
+
+  var filteredWeeks = sorted.filter(function(w) {
+    return !statutFilter || (empByWeek[w] && true);
+  });
+
+  if (filteredWeeks.length === 0) { wrap.style.display = 'none'; return; }
+  wrap.style.display = '';
+
+  var labels   = filteredWeeks.map(function(w) { return 'S' + w; });
+  var needed   = filteredWeeks.map(function(w) { return empByWeek[w].needed; });
+  var current  = filteredWeeks.map(function(w) { return empByWeek[w].current; });
+  var ptColors = needed.map(function() { return '#D0021B'; });
+
+  if (empChart) { empChart.destroy(); empChart = null; }
+
+  empChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [
+        { label: 'Employés nécessaires (taux cible)', data: needed, borderColor: '#D0021B',
+          backgroundColor: 'rgba(208,2,27,0.09)', fill: true, tension: 0.3,
+          pointRadius: 6, pointBackgroundColor: ptColors,
+          pointBorderColor: '#fff', pointBorderWidth: 2, borderWidth: 2.5 },
+        { label: 'Capacité (effectif actuel)', data: current, borderColor: '#F57C00',
+          backgroundColor: 'transparent', fill: false, tension: 0,
+          pointRadius: 4, pointBackgroundColor: '#F57C00',
+          pointBorderColor: '#fff', pointBorderWidth: 1.5, borderWidth: 2,
+          borderDash: [8, 4] },
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: true, labels: { usePointStyle: true, font: { size: 11 } } },
+        alwaysShowDataLabels: {
+          datasetIndex: 0,
+          formatter: function(val) {
+            return val + ' emp.';
+          }
+        },
+        tooltip: {
+          callbacks: {
+            label: function(c) {
+              if (c.datasetIndex === 0) {
+                var gap = c.raw - current[c.dataIndex];
+                return ' Employés nécessaires : ' + c.raw + (gap > 0 ? ' (+' + gap + ' à ajouter) ⚠️' : ' ✅');
+              }
+              return ' Capacité (effectif actuel) : ' + c.raw;
+            }
+          }
+        }
+      },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: '#6B7280', font: { size: 11 } } },
+        y: {
+          beginAtZero: true,
+          ticks: { color: '#6B7280', precision: 0 },
+          grid: { color: 'rgba(0,0,0,.05)' },
+          suggestedMax: Math.max.apply(null, needed.concat(current)) + 3,
+        }
+      }
+    }
+  });
+}
+
+/* ── Global Charts Usine (Section 7 du schéma) ── */
+function renderGlobalCharts() {
+  // 1. View by Week (Total Usine) : Combiné Bi-Axe Pièces (Barres) + Heures (Courbe)
+  var ctxPlantCombined = document.getElementById('chartPlantLoadCombined');
+  if (ctxPlantCombined && !plantLoadCombinedChart) {
+    var plantLabels   = WEEKS.map(function(w){ return 'S' + w; });
+    var plantDataPcs  = WEEKS.map(function(w){ return PLANT_TOTALS.pieces_by_week[w] || 0; });
+    var plantDataH    = WEEKS.map(function(w){ return PLANT_TOTALS.by_week[w] || 0; });
+
+    plantLoadCombinedChart = new Chart(ctxPlantCombined, {
+      data: {
+        labels: plantLabels,
+        datasets: [
+          {
+            type: 'bar',
+            label: 'Parts (Plant total)',
+            data: plantDataPcs,
+            backgroundColor: 'rgba(21, 101, 192, 0.75)',
+            borderColor: '#1565C0',
+            borderWidth: 1,
+            borderRadius: 4,
+            yAxisID: 'yPieces',
+            order: 2,
+          },
+          {
+            type: 'line',
+            label: 'Hours (Total load)',
+            data: plantDataH,
+            borderColor: '#D0021B',
+            backgroundColor: 'rgba(208, 2, 27, 0.10)',
+            fill: true,
+            tension: 0.3,
+            pointRadius: 5,
+            pointBackgroundColor: '#D0021B',
+            pointHoverRadius: 7,
+            yAxisID: 'yHours',
+            order: 1,
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: function(c) {
+                if (c.dataset.yAxisID === 'yPieces') {
+                  return ' 📦 Pièces : ' + Number(c.raw).toLocaleString('fr-FR') + ' parts';
+                }
+                return ' ⏱️ Heures : ' + Number(c.raw).toLocaleString('fr-FR') + ' heures usine';
+              }
+            }
+          }
+        },
+        scales: {
+          x: { grid: { display: false } },
+          yPieces: {
+            type: 'linear',
+            position: 'left',
+            beginAtZero: true,
+            title: { display: true, text: 'Parts (Quantity)', color: '#1565C0', font: { weight: 'bold' } },
+            ticks: {
+              color: '#1565C0',
+              callback: function(v){ return v >= 1000 ? (v/1000) + 'k' : v; }
+            },
+            grid: { color: 'rgba(0,0,0,.05)' }
+          },
+          yHours: {
+            type: 'linear',
+            position: 'right',
+            beginAtZero: true,
+            title: { display: true, text: 'Heures de Charge', color: '#D0021B', font: { weight: 'bold' } },
+            ticks: {
+              color: '#D0021B',
+              callback: function(v){ return v.toLocaleString('fr-FR') + ' h'; }
+            },
+            grid: { drawOnChartArea: false }
+          }
+        }
+      }
+    });
+  }
+
+  // 2. View by Process (Total) : Barres horizontales Heures & Pièces
+  var ctxProc = document.getElementById('chartProcessLoad');
+  if (ctxProc && !procLoadChart) {
+    var procNames = Object.keys(PLANT_TOTALS.process_total_hours || {});
+    var procHours = procNames.map(function(k){ return PLANT_TOTALS.process_total_hours[k]; });
+    var procPcs   = procNames.map(function(k){ return PLANT_TOTALS.process_total_pieces ? (PLANT_TOTALS.process_total_pieces[k] || 0) : 0; });
+
+    procLoadChart = new Chart(ctxProc, {
+      type: 'bar',
+      data: {
+        labels: procNames.map(function(n){ return n.length > 25 ? n.substr(0, 23) + '…' : n; }),
+        datasets: [
+          {
+            label: 'Heures Totales (h)',
+            data: procHours,
+            backgroundColor: '#1A3A5C',
+            borderRadius: 4,
+          }
+        ]
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              title: function(items){ return procNames[items[0].dataIndex]; },
+              label: function(c){
+                var idx = c.dataIndex;
+                var pcs = procPcs[idx] ? procPcs[idx].toLocaleString('fr-FR') : '0';
+                return [
+                  ' ⏱️ Heures : ' + Number(c.raw).toLocaleString('fr-FR') + ' h totales',
+                  ' 📦 Pièces : ' + pcs + ' parts'
+                ];
+              }
+            }
+          }
+        },
+        scales: {
+          x: { ticks: { callback: function(v){ return v.toLocaleString('fr-FR') + ' h'; } } }
+        }
+      }
+    });
+  }
+}
+
+function detailKpi(icon, value, label, color) {
+  return '<div class="detail-kpi" style="border-top:3px solid ' + color + '">' +
+    '<div class="detail-kpi-icon" style="color:' + color + '"><i class="fa-solid ' + icon + '"></i></div>' +
+    '<div class="detail-kpi-val" style="color:' + color + '">' + value + '</div>' +
+    '<div class="detail-kpi-label">' + label + '</div></div>';
+}
+
+/* ── Graphiques Hall 1 (onglet Courbes) ── */
+var hall1WeeklyChart  = null;
+var hall1MonthlyChart = null;
+var hall1PiecesChart  = null;
+var hall1EmpChart     = null;
+var hall1EmpMonthlyChart = null;
+var hall1LoadTaux     = 100; // Taux de charge / capacité Hall 1 (%)
+var hall1EmpTaux      = 100; // Taux d'utilisation pour les employés Hall 1 (%)
+var hall1EmpOverrideByWeek = {}; // effectif Hall 1 (usine) contrôlé manuellement, par semaine
+
+function setHall1LoadTaux(val) {
+  hall1LoadTaux = val;
+  var slider = document.getElementById('hall1LoadTauxSlider');
+  var label  = document.getElementById('hall1LoadTauxLabel');
+  if (slider) slider.value = val;
+  if (label)  label.textContent = val;
+  document.querySelectorAll('.hall1-load-taux-pill').forEach(function(p){
+    var isActive = parseInt(p.textContent) === val;
+    p.style.background  = isActive ? '#D0021B' : 'var(--surface)';
+    p.style.color       = isActive ? '#fff'    : 'var(--text-secondary)';
+    p.style.borderColor = isActive ? '#D0021B' : 'var(--border)';
+  });
+  renderGlobalChartsHall1();
+}
+
+function onHall1LoadTauxChange(val) {
+  setHall1LoadTaux(parseInt(val));
+}
+
+function setHall1EmpTaux(val) {
+  hall1EmpTaux = val;
+  var slider = document.getElementById('hall1EmpTauxSlider');
+  var label  = document.getElementById('hall1EmpTauxLabel');
+  if (slider) slider.value = val;
+  if (label)  label.textContent = val;
+  document.querySelectorAll('.hall1-emp-taux-pill').forEach(function(p){
+    var isActive = parseInt(p.textContent) === val;
+    p.style.background  = isActive ? '#D0021B' : 'var(--surface)';
+    p.style.color       = isActive ? '#fff'    : 'var(--text-secondary)';
+    p.style.borderColor = isActive ? '#D0021B' : 'var(--border)';
+  });
+  renderGlobalChartsHall1();
+}
+
+function onHall1EmpTauxChange(val) {
+  setHall1EmpTaux(parseInt(val));
+}
+
+function renderHall1EmpWeeklyInputs(weeks, empCurrent, baseEmpByWeek) {
+  var box = document.getElementById('hall1EmpWeeklyInputs');
+  if (!box) return;
+  var html = '';
+  weeks.forEach(function(w, i) {
+    var isOverridden = empCurrent[i] !== baseEmpByWeek[w];
+    html += '<div style="flex:1 1 0;min-width:0;text-align:center">';
+    html += '<input type="number" min="1" step="1" value="' + empCurrent[i] + '" ' +
+      'onchange="onHall1WeekEmpChange(\'' + w + '\', this.value)" ' +
+      'style="width:90%;max-width:44px;text-align:center;border:1.5px solid ' + (isOverridden ? '#F57C00' : 'var(--border)') + ';' +
+      'border-radius:6px;padding:.2rem 0;font-weight:700;font-size:.72rem;color:var(--text);background:var(--surface)">';
+    html += '</div>';
+  });
+  box.innerHTML = html;
+}
+
+function onHall1WeekEmpChange(week, val) {
+  var n = parseInt(val, 10);
+  if (n > 0) { hall1EmpOverrideByWeek[week] = n; } else { delete hall1EmpOverrideByWeek[week]; }
+  renderGlobalChartsHall1();
+}
+
+function resetHall1EmpOverrides() {
+  hall1EmpOverrideByWeek = {};
+  renderGlobalChartsHall1();
+}
+
+function renderGlobalChartsHall1() {
+  var data      = JSON.parse(document.getElementById('hall1Data').textContent);
+  var weeks     = data.weeks;
+  var processes = data.processes;
+  var loadTauxFrac = hall1LoadTaux / 100;
+
+  var HALL1_WC = ['SHB-SE01','SHB-LU01','SHB-P001','SHB-LSIN','SHB-PSIN',
+                  'SHB-FA01','SHB-SW01','SHB-KJ01','SHB-LY01','SHB-FL01',
+                  'SHB-CW01','SHB-CT01','SHB-NTC1','SHB-HCU1','SHB-LA01',
+                  'SHB-HA01','SHB-CWIG','SHB-CTIG','SHB-HAIG'];
+
+  var houresByWeek = {}; var piecesByWeek = {}; var capByWeek = {}; var baseEmpByWeek = {};
+  weeks.forEach(function(w){ houresByWeek[w]=0; piecesByWeek[w]=0; capByWeek[w]=0; baseEmpByWeek[w]=0; });
+  Object.keys(processes).forEach(function(proc) {
+    var wd = processes[proc];
+    var wc = (wd[Object.keys(wd)[0]] || {}).work_ctr || '';
+    if (HALL1_WC.indexOf(wc) === -1) return;
+    weeks.forEach(function(w){
+      var d = wd[w] || {};
+      houresByWeek[w]  += d.heures || 0;
+      piecesByWeek[w]  += d.pieces || 0;
+      capByWeek[w]     += d.capacite || 0;
+      baseEmpByWeek[w] += d.nb_employees || 0;
+    });
+  });
+
+  var labels    = weeks.map(function(w){ return 'S'+w; });
+  var hValues   = weeks.map(function(w){ return Math.round(houresByWeek[w]*10)/10; });
+  var pValues   = weeks.map(function(w){ return piecesByWeek[w]; });
+  var cTarget   = weeks.map(function(w){ return Math.round(capByWeek[w]*loadTauxFrac*10)/10; });
+  var cMax      = weeks.map(function(w){ return Math.round(capByWeek[w]*10)/10; });
+  var ptColors  = hValues.map(function(h,i){ return h > cTarget[i] ? '#D0021B':'#2E7D32'; });
+
+  // ── Graphique 1 : Courbe hebdomadaire ──
+  var ctx1 = document.getElementById('chartHall1Weekly');
+  if (ctx1) {
+    if (hall1WeeklyChart) hall1WeeklyChart.destroy();
+    hall1WeeklyChart = new Chart(ctx1, {
+      type: 'line',
+      data: { labels: labels, datasets: [
+        { label: 'Required Hours', data: hValues, borderColor:'#D0021B',
+          backgroundColor:'rgba(208,2,27,0.09)', fill:true, tension:0.3,
+          pointRadius:6, pointBackgroundColor:ptColors,
+          pointBorderColor:'#fff', pointBorderWidth:2, borderWidth:2.5 },
+        { label: 'Capacity cible ('+hall1LoadTaux+'%)', data: cTarget,
+          borderColor:'#F57C00', fill:false, tension:0,
+          pointRadius:3, borderWidth:2, borderDash:[8,4], skipDataLabels:true },
+        { label: 'Capacity max (100%)', data: cMax,
+          borderColor:'#1565C0', fill:false, tension:0,
+          pointRadius:2, borderWidth:1.5, borderDash:[3,3], skipDataLabels:true }
+      ]},
+      options: {
+        responsive:true, maintainAspectRatio:false,
+        interaction:{mode:'index',intersect:false},
+        plugins: {
+          legend:{display:true,labels:{usePointStyle:true,font:{size:11}}},
+          alwaysShowDataLabels: {
+            datasetIndex: 0,
+            formatter: function(val, index, dsIdx, chart) {
+              var targetDs = chart.data.datasets[1];
+              var target = (targetDs && targetDs.data) ? targetDs.data[index] : 0;
+              var taux = target > 0 ? Math.round(val / target * 1000) / 10 : 0;
+              return Number(val).toLocaleString('fr-FR') + ' h (' + taux + '%)';
+            }
+          },
+          tooltip:{callbacks:{label:function(c){
+            if (c.datasetIndex===0){
+              var t=cTarget[c.dataIndex]>0?Math.round(c.raw/cTarget[c.dataIndex]*1000)/10:0;
+              return ' Heures : '+Number(c.raw).toLocaleString('fr-FR')+' h — Taux : '+t+'%'+(c.raw>cTarget[c.dataIndex]?' ⚠️':' ✅');
+            }
+            return ' '+c.dataset.label+' : '+Number(c.raw).toLocaleString('fr-FR')+' h';
+          }}}
+        },
+        scales: {
+          x:{grid:{display:false},ticks:{color:'#6B7280',font:{size:11}}},
+          y:{beginAtZero:true,ticks:{color:'#6B7280',
+            callback:function(v){return v.toLocaleString('fr-FR')+' h';}},
+            grid:{color:'rgba(0,0,0,.05)'}}
+        }
+      }
+    });
+  }
+
+  // ── Graphique 1bis : Employés Hall 1 (usine complète) ──
+  // Calculé process par process (même méthode que le détail par process), puis sommé :
+  // nb_employees_needed vient du backend (Σ heures_article × employés_article ÷ 37.5h
+  // par process/semaine, à partir des vrais employés requis par article du Routing).
+  // NB: on ne peut pas déduire ce total en appliquant le taux de charge global
+  // (hourresByWeek/capByWeek) au total des employés, car ça revient à moyenner les taux
+  // de charge pondérés par la capacité au lieu de sommer les besoins réels par process
+  // (deux process à 50% et 100% de charge ne donnent pas le même besoin qu'un seul à 75%
+  // dès qu'ils n'ont pas le même effectif de base).
+  var empNeededByWeek = {};
+  weeks.forEach(function(w) { empNeededByWeek[w] = 0; });
+  // Chaque process peut avoir son propre Target Rate (réglé sur sa carte / son détail,
+  // via detailTauxByProc / empTauxByProc). On l'utilise en priorité ; si le process n'a
+  // pas été personnalisé, on retombe sur les sliders globaux du Hall 1 (hall1LoadTaux /
+  // hall1EmpTaux). Un taux cible plus bas augmente le besoin en effectif (marge de sécurité).
+  var hall1HasCustomRates = false;
+  Object.keys(processes).forEach(function(proc) {
+    var wd = processes[proc];
+    var wc = (wd[Object.keys(wd)[0]] || {}).work_ctr || '';
+    if (HALL1_WC.indexOf(wc) === -1) return;
+    if (detailTauxByProc[proc] !== undefined || empTauxByProc[proc] !== undefined) hall1HasCustomRates = true;
+    var procLoadTaux     = detailTauxByProc[proc] !== undefined ? detailTauxByProc[proc] : hall1LoadTaux;
+    var procEmpTaux      = empTauxByProc[proc]    !== undefined ? empTauxByProc[proc]    : hall1EmpTaux;
+    var procLoadTauxFrac = procLoadTaux > 0 ? (procLoadTaux / 100) : 1;
+    var procEmpTauxFrac  = procEmpTaux  > 0 ? (procEmpTaux  / 100) : 1;
+    weeks.forEach(function(w) {
+      var d          = wd[w] || {};
+      var baseNeeded = (d.nb_employees_needed !== undefined) ? d.nb_employees_needed : (d.nb_employees || 0);
+      empNeededByWeek[w] += Math.ceil(baseNeeded / procLoadTauxFrac / procEmpTauxFrac);
+    });
+  });
+  var empNeededLabel = hall1HasCustomRates
+    ? 'Employés nécessaires (par process)'
+    : 'Employés nécessaires ('+hall1EmpTaux+'%)';
+  var empCurrent = weeks.map(function(w) {
+    return Object.prototype.hasOwnProperty.call(hall1EmpOverrideByWeek, w) ? hall1EmpOverrideByWeek[w] : baseEmpByWeek[w];
+  });
+  var empNeeded  = weeks.map(function(w) { return empNeededByWeek[w]; });
+  var empPtColors = empNeeded.map(function(n, i) { return n > empCurrent[i] ? '#D0021B' : '#2E7D32'; });
+
+  var ctxEmp = document.getElementById('chartHall1Employees');
+  if (ctxEmp) {
+    if (hall1EmpChart) hall1EmpChart.destroy();
+    hall1EmpChart = new Chart(ctxEmp, {
+      type: 'line',
+      data: { labels: labels, datasets: [
+        { label: empNeededLabel, data: empNeeded, borderColor:'#D0021B',
+          backgroundColor:'rgba(208,2,27,0.09)', fill:true, tension:0.3,
+          pointRadius:6, pointBackgroundColor:empPtColors,
+          pointBorderColor:'#fff', pointBorderWidth:2, borderWidth:2.5 },
+        { label: 'Effectif actuel', data: empCurrent,
+          borderColor:'#F57C00', fill:false, tension:0,
+          pointRadius:3, borderWidth:2, borderDash:[8,4], skipDataLabels:true },
+      ]},
+      options: {
+        responsive:true, maintainAspectRatio:false,
+        interaction:{mode:'index',intersect:false},
+        plugins: {
+          legend:{display:true,labels:{usePointStyle:true,font:{size:11}}},
+          alwaysShowDataLabels: {
+            datasetIndex: 0,
+            formatter: function(val) {
+              return val.toLocaleString('fr-FR') + ' emp.';
+            }
+          },
+          tooltip:{callbacks:{label:function(c){
+            if (c.datasetIndex===0){
+              var gap = c.raw - empCurrent[c.dataIndex];
+              return ' Employés nécessaires : '+c.raw+(gap>0?' (+'+gap+' à ajouter) ⚠️':' ✅');
+            }
+            return ' '+c.dataset.label+' : '+c.raw;
+          }}}
+        },
+        scales: {
+          x:{grid:{display:false},ticks:{color:'#6B7280',font:{size:11}}},
+          y:{beginAtZero:true,ticks:{color:'#6B7280',precision:0},grid:{color:'rgba(0,0,0,.05)'}}
+        }
+      }
+    });
+  }
+  renderHall1EmpWeeklyInputs(weeks, empCurrent, baseEmpByWeek);
+  renderHall1EmployeesTable(weeks, processes, HALL1_WC, hall1LoadTaux, hall1EmpTaux);
+
+  // ── Graphique 1ter : Employés par mois (courbe mensuelle) ──
+  var monthEmpNeeded = {}, monthEmpCurrent = {}, monthWeeksCount = {};
+  weeks.forEach(function(w) {
+    var yr = Math.floor(w/100), wn = w%100;
+    var mo = Math.min(12, Math.floor((wn-1)/4.33)+1);
+    var k  = yr + '-' + String(mo).padStart(2,'0');
+    if (!monthEmpNeeded[k]) {
+      monthEmpNeeded[k] = 0;
+      monthEmpCurrent[k] = 0;
+      monthWeeksCount[k] = 0;
+    }
+    monthEmpNeeded[k]  += (empNeededByWeek[w] || 0);
+    monthEmpCurrent[k] += (Object.prototype.hasOwnProperty.call(hall1EmpOverrideByWeek, w) ? hall1EmpOverrideByWeek[w] : baseEmpByWeek[w]);
+    monthWeeksCount[k]++;
+  });
+
+  var mKeys = Object.keys(monthEmpNeeded).sort();
+  var mNames = {'01':'Jan','02':'Fév','03':'Mar','04':'Avr','05':'Mai','06':'Jun',
+                '07':'Jul','08':'Aoû','09':'Sep','10':'Oct','11':'Nov','12':'Déc'};
+  var mDispEmp = mKeys.map(function(k){ var p = k.split('-'); return mNames[p[1]] + ' ' + p[0]; });
+  var mEmpNeededVal = mKeys.map(function(k){
+    var cnt = monthWeeksCount[k] || 1;
+    return Math.round(monthEmpNeeded[k] / cnt);
+  });
+  var mEmpCurrentVal = mKeys.map(function(k){
+    var cnt = monthWeeksCount[k] || 1;
+    return Math.round(monthEmpCurrent[k] / cnt);
+  });
+  var mEmpPtColors = mEmpNeededVal.map(function(n, i) { return n > mEmpCurrentVal[i] ? '#D0021B' : '#2E7D32'; });
+
+  var ctxEmpMonth = document.getElementById('chartHall1EmployeesMonthly');
+  if (ctxEmpMonth) {
+    if (hall1EmpMonthlyChart) hall1EmpMonthlyChart.destroy();
+    hall1EmpMonthlyChart = new Chart(ctxEmpMonth, {
+      type: 'line',
+      data: {
+        labels: mDispEmp,
+        datasets: [
+          { label: 'Employés nécessaires (moy. mensuelle)', data: mEmpNeededVal, borderColor: '#D0021B',
+            backgroundColor: 'rgba(208,2,27,0.09)', fill: true, tension: 0.3,
+            pointRadius: 6, pointBackgroundColor: mEmpPtColors,
+            pointBorderColor: '#fff', pointBorderWidth: 2, borderWidth: 2.5 },
+          { label: 'Effectif actuel (moy. mensuelle)', data: mEmpCurrentVal, borderColor: '#F57C00',
+            backgroundColor: 'transparent', fill: false, tension: 0,
+            pointRadius: 4, pointBackgroundColor: '#F57C00',
+            pointBorderColor: '#fff', pointBorderWidth: 1.5, borderWidth: 2,
+            borderDash: [8, 4], skipDataLabels: true },
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: true, labels: { usePointStyle: true, font: { size: 11 } } },
+          alwaysShowDataLabels: {
+            datasetIndex: 0,
+            formatter: function(val) {
+              return val.toLocaleString('fr-FR') + ' emp.';
+            }
+          },
+          tooltip: {
+            callbacks: {
+              label: function(c) {
+                if (c.datasetIndex === 0) {
+                  var gap = c.raw - mEmpCurrentVal[c.dataIndex];
+                  return ' Employés nécessaires : ' + c.raw + (gap > 0 ? ' (+' + gap + ' à ajouter) ⚠️' : ' ✅');
+                }
+                return ' ' + c.dataset.label + ' : ' + c.raw;
+              }
+            }
+          }
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: '#6B7280', font: { size: 11 } } },
+          y: { beginAtZero: true, ticks: { color: '#6B7280', precision: 0 }, grid: { color: 'rgba(0,0,0,.05)' } }
+        }
+      }
+    });
+  }
+
+  // ── Graphique 2 : Barres mensuelles ──
+  var monthH={}, monthCap={}, monthPcs={};
+  var mNames={'01':'Jan','02':'Fév','03':'Mar','04':'Avr','05':'Mai','06':'Jun',
+              '07':'Jul','08':'Aoû','09':'Sep','10':'Oct','11':'Nov','12':'Déc'};
+  weeks.forEach(function(w){
+    var yr=Math.floor(w/100), wn=w%100;
+    var mo=Math.min(12,Math.floor((wn-1)/4.33)+1);
+    var k=yr+'-'+String(mo).padStart(2,'0');
+    if(!monthH[k]){monthH[k]=0;monthCap[k]=0;monthPcs[k]=0;}
+    monthH[k]  +=houresByWeek[w];
+    monthCap[k]+=capByWeek[w];
+    monthPcs[k]+=piecesByWeek[w];
+  });
+  var mk=Object.keys(monthH).sort();
+  var mH   =mk.map(function(k){return Math.round(monthH[k]*10)/10;});
+  var mCt  =mk.map(function(k){return Math.round(monthCap[k]*loadTauxFrac*10)/10;});
+  var mCmax=mk.map(function(k){return Math.round(monthCap[k]*10)/10;});
+  var mDisp=mk.map(function(k){var p=k.split('-');return mNames[p[1]]+' '+p[0];});
+  var mColors=mH.map(function(h,i){return h>mCt[i]?'rgba(208,2,27,0.8)':'rgba(46,125,50,0.8)';});
+
+  var ctx2 = document.getElementById('chartHall1Monthly');
+  if (ctx2) {
+    if (hall1MonthlyChart) hall1MonthlyChart.destroy();
+    hall1MonthlyChart = new Chart(ctx2, {
+      type:'bar',
+      data:{labels:mDisp,datasets:[
+        {label:'Required Hours',data:mH,backgroundColor:mColors,borderRadius:5},
+        {label:'Capacity cible ('+hall1LoadTaux+'%)',data:mCt,
+         backgroundColor:'rgba(245,124,0,0.4)',borderRadius:5,skipDataLabels:true},
+        {label:'Capacity max',data:mCmax,
+         backgroundColor:'rgba(21,101,192,0.25)',borderRadius:5,skipDataLabels:true}
+      ]},
+      options:{
+        responsive:true,maintainAspectRatio:false,
+        plugins:{
+          legend:{display:true,labels:{usePointStyle:true,font:{size:11}}},
+          alwaysShowDataLabels: {
+            datasetIndex: 0,
+            formatter: function(val) {
+              return Number(val).toLocaleString('fr-FR') + ' h';
+            }
+          },
+          tooltip:{callbacks:{label:function(c){
+            return ' '+c.dataset.label+' : '+Number(c.raw).toLocaleString('fr-FR')+' h';
+          }}}
+        },
+        scales:{x:{grid:{display:false}},
+          y:{beginAtZero:true,ticks:{callback:function(v){return v.toLocaleString('fr-FR')+' h';}},
+            grid:{color:'rgba(0,0,0,.05)'}}}
+      }
+    });
+  }
+
+  // ── Graphique 3 : Pièces par semaine ──
+  var ctx3 = document.getElementById('chartHall1Pieces');
+  if (ctx3) {
+    if (hall1PiecesChart) hall1PiecesChart.destroy();
+    var pColors = hValues.map(function(h,i){
+      return h>cTarget[i]?'rgba(208,2,27,0.75)':'rgba(46,125,50,0.75)';
+    });
+    hall1PiecesChart = new Chart(ctx3, {
+      type:'bar',
+      data:{labels:labels,datasets:[{
+        label:'Pièces Hall 1',data:pValues,
+        backgroundColor:pColors,borderRadius:4
+      }]},
+      options:{
+        responsive:true,maintainAspectRatio:false,
+        plugins:{
+          legend:{display:false},
+          alwaysShowDataLabels: {
+            datasetIndex: 0,
+            formatter: function(val) {
+              return Number(val).toLocaleString('fr-FR') + ' pcs';
+            }
+          },
+          tooltip:{callbacks:{label:function(c){
+            return ' Pièces : '+Number(c.raw).toLocaleString('fr-FR')+' pcs';
+          }}}
+        },
+        scales:{
+          x:{grid:{display:false},ticks:{color:'#6B7280',font:{size:11}}},
+          y:{beginAtZero:true,ticks:{color:'#6B7280',
+            callback:function(v){return v>=1000?(v/1000).toFixed(0)+'k':v;}},
+            grid:{color:'rgba(0,0,0,.05)'}}
+        }
+      }
+    });
+  }
+}
+
+/* ── Génération du tableau matrice d'employés nécessaires par processus et semaine ── */
+function renderHall1EmployeesTable(weeks, processes, HALL1_WC, hall1LoadTaux, hall1EmpTaux) {
+  var wrap = document.getElementById('hall1EmpTableWrap');
+  if (!wrap) return;
+
+  var html = '<div class="table-responsive" style="max-height:480px;overflow-y:auto">';
+  html += '<table class="sap-table" style="font-size:.78rem;width:100%">';
+  html += '<thead><tr>';
+  html += '<th style="position:sticky;top:0;background:var(--surface-2);z-index:3;min-width:200px">Processus</th>';
+  html += '<th class="text-center" style="position:sticky;top:0;background:var(--surface-2);z-index:3">Base (Actuel)</th>';
+
+  weeks.forEach(function(w) {
+    html += '<th class="text-center" style="position:sticky;top:0;background:var(--surface-2);z-index:3">S' + w + '</th>';
+  });
+  html += '<th class="text-center" style="position:sticky;top:0;background:var(--surface-2);z-index:3">Moyenne</th>';
+  html += '</tr></thead><tbody>';
+
+  var weekTotals = {};
+  weeks.forEach(function(w) { weekTotals[w] = 0; });
+  var grandTotalBase = 0;
+
+  Object.keys(processes).forEach(function(proc) {
+    var wd = processes[proc];
+    var wc = (wd[Object.keys(wd)[0]] || {}).work_ctr || '';
+    if (HALL1_WC.indexOf(wc) === -1) return;
+
+    var firstData = wd[weeks[0]] || {};
+    var baseEmp = firstData.nb_employees || 0;
+    grandTotalBase += baseEmp;
+
+    // Taux propre au process (carte / détail) si personnalisé, sinon fallback sur les sliders Hall 1
+    var procLoadTaux     = detailTauxByProc[proc] !== undefined ? detailTauxByProc[proc] : hall1LoadTaux;
+    var procEmpTaux      = empTauxByProc[proc]    !== undefined ? empTauxByProc[proc]    : hall1EmpTaux;
+    var procLoadTauxFrac = procLoadTaux > 0 ? (procLoadTaux / 100) : 1;
+    var procEmpTauxFrac  = procEmpTaux  > 0 ? (procEmpTaux  / 100) : 1;
+
+    html += '<tr>';
+    html += '<td><strong style="color:var(--text);cursor:pointer" onclick="openProcessDetail(\'' + proc + '\')">' + proc + '</strong> <small style="color:var(--text-muted)">(' + wc + ')</small> <small style="color:#D0021B;font-weight:700">— ' + procLoadTaux + '%/' + procEmpTaux + '%</small></td>';
+    html += '<td class="text-center"><span class="cap-badge" style="background:var(--surface-2);color:var(--text);border:1px solid var(--border);font-weight:700">' + baseEmp + ' emp.</span></td>';
+
+    var procSum = 0;
+    weeks.forEach(function(w) {
+      var d = wd[w] || {};
+      var baseNeeded = (d.nb_employees_needed !== undefined) ? d.nb_employees_needed : baseEmp;
+      var needed = Math.ceil(baseNeeded / procLoadTauxFrac / procEmpTauxFrac);
+
+      weekTotals[w] += needed;
+      procSum += needed;
+
+      var isOver = needed > baseEmp;
+      var badgeStyle = isOver
+        ? 'background:rgba(208,2,27,0.12);color:#D0021B;border:1px solid rgba(208,2,27,0.3)'
+        : 'background:rgba(46,125,50,0.12);color:#2E7D32;border:1px solid rgba(46,125,50,0.3)';
+
+      html += '<td class="text-center"><span class="cap-badge" style="' + badgeStyle + ';font-weight:800;font-size:.78rem">' + needed + '</span></td>';
+    });
+
+    var avg = Math.round(procSum / weeks.length);
+    html += '<td class="text-center"><strong>' + avg + ' emp.</strong></td>';
+    html += '</tr>';
+  });
+
+  // Footer Total Usine
+  html += '</tbody><tfoot><tr class="sap-footer">';
+  html += '<td><strong>TOTAL HALL 1 (NECESSAIRES)</strong></td>';
+  html += '<td class="text-center"><strong>' + grandTotalBase + ' emp.</strong></td>';
+
+  var totalSum = 0;
+  weeks.forEach(function(w) {
+    var tot = weekTotals[w];
+    totalSum += tot;
+    html += '<td class="text-center" style="font-weight:900;font-size:.85rem;color:#D0021B">' + tot + '</td>';
+  });
+
+  var grandAvg = Math.round(totalSum / weeks.length);
+  html += '<td class="text-center" style="font-weight:900;font-size:.88rem;color:#D0021B">' + grandAvg + ' emp.</td>';
+  html += '</tr></tfoot></table></div>';
+
+  wrap.innerHTML = html;
+}
+
+/* ── Toggle affichage tableau articles non trouvés ── */
+function toggleNoMatchTable() {
+  var content = document.getElementById('noMatchContent');
+  var icon    = document.getElementById('iconToggleUnmatched');
+  if (content.style.display === 'none') {
+    content.style.display = 'block';
+    if (icon) icon.className = 'fa-solid fa-chevron-up';
+  } else {
+    content.style.display = 'none';
+    if (icon) icon.className = 'fa-solid fa-chevron-down';
+  }
+}
+
+/* ── Export CSV de la Matrice Globale (Pièces & Heures) ── */
+function exportMatrixToCsv() {
+  var csv = '\uFEFF#;Process;WorkCtr;Machines;Capacity_Semaine_h;';
+  csv += WEEKS.map(function(w){ return 'S' + w + '_Pieces;S' + w + '_Heures;S' + w + '_Taux%'; }).join(';') + ';Total_Pieces;Total_Heures;Statut\r\n';
+
+  var idx = 0;
+  Object.keys(CAP_DATA).forEach(function(proc) {
+    idx++;
+    var weeksData   = CAP_DATA[proc];
+    var firstW      = weeksData[Object.keys(weeksData)[0]] || {};
+    var nbM         = firstW.nb_machines || 1;
+    var capH        = firstW.capacite || (CAP_HEBDO * nbM);
+    var wc          = firstW.work_ctr || '';
+    var totalH      = 0;
+    var totalPieces = 0;
+    var anyDep      = false;
+
+    var weekCells = WEEKS.map(function(w) {
+      var d = weeksData[w] || {heures: 0, pieces: 0, taux: 0, statut: 'OK'};
+      totalH += d.heures;
+      totalPieces += (d.pieces || 0);
+      if (d.statut === 'DEPASSEMENT') anyDep = true;
+      return (d.pieces || 0) + ';' + d.heures + ';' + d.taux + '%';
+    }).join(';');
+
+    csv += [
+      idx,
+      '"' + proc + '"',
+      '"' + wc + '"',
+      nbM,
+      capH,
+      weekCells,
+      totalPieces,
+      Math.round(totalH * 10) / 10,
+      anyDep ? 'DEPASSEMENT' : 'OK'
+    ].join(';') + '\r\n';
+  });
+
+  // Ligne Total Usine
+  var weekPlantTotals = WEEKS.map(function(w){
+    var p = PLANT_TOTALS.pieces_by_week[w] || 0;
+    var h = PLANT_TOTALS.by_week[w] || 0;
+    return p + ';' + h + ';—';
+  }).join(';');
+
+  csv += [
+    'Σ',
+    '"TOTAL USINE"',
+    '""',
+    '""',
+    '""',
+    weekPlantTotals,
+    PLANT_TOTALS.grand_total_pieces || 0,
+    PLANT_TOTALS.grand_total_hours || 0,
+    '"USINE"'
+  ].join(';') + '\r\n';
+
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8;'}));
+  a.download = 'matrice-pieces-et-capacite-usine-lear.csv';
+  a.click();
+}
+
+/* ── Export CSV du détail d'un processus ── */
+function exportDetail() {
+  if (!currentProc) return;
+  var rows = document.querySelectorAll('#detailTableBody .cap-row');
+  var csv  = '\uFEFFSemaine;Machines;Qté_parts;Heures;Capacity;Marge;Taux%;Statut\r\n';
+  rows.forEach(function(r) {
+    if (r.style.display === 'none') return;
+    var cells = r.querySelectorAll('td');
+    csv += [
+      cells[1].textContent.trim(),
+      cells[2].textContent.trim(),
+      cells[3].textContent.trim(),
+      cells[4].textContent.trim().replace(' h',''),
+      cells[5].textContent.trim().replace(' h',''),
+      cells[6].textContent.trim().replace(' h',''),
+      cells[7].querySelector('.taux-label') ? cells[7].querySelector('.taux-label').textContent.trim() : '',
+      r.getAttribute('data-statut'),
+    ].map(function(c){ return '"' + c + '"'; }).join(';') + '\r\n';
+  });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8;'}));
+  a.download = 'capacity-' + currentProc.replace(/[^a-z0-9]/gi,'_') + '.csv';
+  a.click();
+}
+
+/* ── Modal Edit N of Machines ── */
+var _editWorkCtr = '';
+var _editProcess = '';
+
+function openEditMachines(processName, currentNb, workCtr) {
+  _editProcess = processName;
+  _editWorkCtr = workCtr;
+  document.getElementById('editModalProcess').textContent = processName + ' (' + workCtr + ')';
+  document.getElementById('editMachInput').value = currentNb;
+  updateCapPreview();
+  document.getElementById('editMachModal').removeAttribute('hidden');
+  document.getElementById('editMachInput').focus();
+}
+
+function closeEditMachines() {
+  document.getElementById('editMachModal').setAttribute('hidden', '');
+}
+
+function stepMach(delta) {
+  var inp = document.getElementById('editMachInput');
+  var v   = parseInt(inp.value) + delta;
+  if (v < 1) v = 1;
+  inp.value = v;
+  updateCapPreview();
+}
+
+function updateCapPreview() {
+  var nb  = parseInt(document.getElementById('editMachInput').value) || 1;
+  var cap = Math.round(112.5 * nb * 10) / 10;
+  document.getElementById('prevMach').textContent = nb;
+  document.getElementById('prevCap').textContent  = cap;
+}
+
+function saveMachines() {
+  var nb  = parseInt(document.getElementById('editMachInput').value);
+  var btn = document.getElementById('editMachSaveBtn');
+  if (!nb || nb < 1) { alert('Invalid value'); return; }
+
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving…';
+
+  fetch('{{ path('capacity_update_machines') }}', {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+    body:    JSON.stringify({ work_ctr: _editWorkCtr, nb_machines: nb })
+  })
+  .then(function(r) { return r.json(); })
+  .then(function(data) {
+    if (data.success) {
+      var newCap = Math.round(112.5 * nb * 10) / 10;
+      if (CAP_DATA[_editProcess]) {
+        Object.keys(CAP_DATA[_editProcess]).forEach(function(week) {
+          CAP_DATA[_editProcess][week].nb_machines = nb;
+          CAP_DATA[_editProcess][week].capacite    = newCap;
+          var h = CAP_DATA[_editProcess][week].heures;
+          CAP_DATA[_editProcess][week].marge  = Math.round((newCap - h) * 100) / 100;
+          CAP_DATA[_editProcess][week].taux   = Math.round(h / newCap * 1000) / 10;
+          CAP_DATA[_editProcess][week].statut = h <= newCap ? 'OK' : 'DEPASSEMENT';
+        });
+      }
+      closeEditMachines();
+      if (currentProc === _editProcess) renderDetail(currentProc);
+
+      var toast = document.createElement('div');
+      toast.className = 'save-toast';
+      toast.innerHTML = '<i class="fa-solid fa-circle-check"></i> ' + nb + ' machines saved for ' + _editProcess;
+      document.body.appendChild(toast);
+      setTimeout(function() { toast.classList.add('toast-show'); }, 10);
+      setTimeout(function() { toast.classList.remove('toast-show'); setTimeout(function(){ toast.remove(); }, 400); }, 2500);
+
+      // Recharger pour recalculer tous les affichages
+      setTimeout(function(){ window.location.reload(); }, 600);
+    } else {
+      alert('Erreur : ' + (data.message || 'Impossible de sauvegarder'));
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save';
+    }
+  })
+  .catch(function(e) {
+    alert('Network error : ' + e.message);
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save';
+  });
+}
+
+document.getElementById('editMachModal').addEventListener('click', function(e) {
+  if (e.target === this) closeEditMachines();
+});
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') closeEditMachines();
+});
+
+/* ══════════════════════════════════════════════════════════════
+   SIMULATION WHAT-IF
+   ══════════════════════════════════════════════════════════════ */
+
+function initSimulation() {
+  // Initialise l'état avec les valeurs actuelles
+  document.querySelectorAll('.sim-proc-card').forEach(function(card) {
+    var proc = card.getAttribute('data-process');
+    var orig = parseInt(card.getAttribute('data-orig-mach')) || 1;
+    if (!SIM_STATE[proc]) SIM_STATE[proc] = orig;
+    var input = card.querySelector('.sim-mach-input');
+    if (input) input.value = SIM_STATE[proc];
+
+    var pTaux = detailTauxByProc[proc] !== undefined ? detailTauxByProc[proc] : 100;
+    var sl = card.querySelector('.sim-taux-slider');
+    var bd = card.querySelector('.sim-taux-badge');
+    if (sl) sl.value = pTaux;
+    if (bd) bd.textContent = pTaux + '%';
+
+    updateSimCard(card);
+  });
+  updateSimKpis();
+}
+
+function onSimTauxChange(card, val) {
+  var proc = card.getAttribute('data-process');
+  var n = parseInt(val, 10);
+  detailTauxByProc[proc] = n;
+  saveTauxByProc(TAUX_STORAGE_KEY, detailTauxByProc);
+  var badge = card.querySelector('.sim-taux-badge');
+  if (badge) badge.textContent = n + '%';
+
+  // Si on est actuellement sur ce process dans le détail, mettre à jour le slider du détail
+  if (currentProc === proc) {
+    detailTaux = n;
+    var slider = document.getElementById('detailTauxSlider');
+    var label  = document.getElementById('detailTauxLabel');
+    if (slider) slider.value = n;
+    if (label)  label.textContent = n;
+  }
+
+  updateSimCard(card);
+  updateSimKpis();
+}
+
+function simStepMach(btn, delta) {
+  var card  = btn.closest('.sim-proc-card');
+  var input = card.querySelector('.sim-mach-input');
+  var v = parseInt(input.value) + delta;
+  if (v < 1) v = 1;
+  input.value = v;
+  updateSimCard(card);
+  updateSimKpis();
+}
+
+function updateSimCard(card) {
+  var proc    = card.getAttribute('data-process');
+  var orig    = parseInt(card.getAttribute('data-orig-mach')) || 1;
+  var origEmp = parseInt(card.getAttribute('data-orig-emp')) || (orig * 3);
+  var capH    = parseFloat(card.getAttribute('data-cap-hebdo')) || 112.5;
+  var input   = card.querySelector('.sim-mach-input');
+  var nbMach  = parseInt(input.value) || orig;
+  SIM_STATE[proc] = nbMach;
+
+  var delta    = nbMach - orig;
+  var deltaEl  = card.querySelector('.sim-mach-delta');
+  if (deltaEl) {
+    if (delta > 0) {
+      deltaEl.textContent = '+' + delta;
+      deltaEl.className = 'sim-mach-delta sim-delta-pos';
+    } else if (delta < 0) {
+      deltaEl.textContent = '' + delta;
+      deltaEl.className = 'sim-mach-delta sim-delta-neg';
+    } else {
+      deltaEl.textContent = '';
+      deltaEl.className = 'sim-mach-delta';
+    }
+  }
+
+  var procTaux = detailTauxByProc[proc] !== undefined ? detailTauxByProc[proc] : 100;
+  var effCap   = Math.round(capH * nbMach * (procTaux / 100) * 10) / 10;
+  var capVal   = card.querySelector('[id^="simCap_"]');
+  if (capVal) capVal.textContent = effCap.toLocaleString('fr-FR') + ' h/sem';
+
+  // Mise à jour du besoin d'employés selon les données réelles de routing du process
+  var empPerMach = orig > 0 ? (origEmp / orig) : 3;
+  var nbEmp      = Math.round(nbMach * empPerMach);
+  var empVal     = card.querySelector('[id^="simEmp_"]');
+  if (empVal) empVal.textContent = nbEmp + ' emp.';
+
+  // Calcule maxTaux simulé pour ce processus par rapport à effCap
+  var weeksData = CAP_DATA[proc] || {};
+  var maxSimTaux = 0;
+  var anyDep = false;
+  Object.keys(weeksData).forEach(function(week) {
+    var h = weeksData[week].heures || 0;
+    var t = effCap > 0 ? Math.round(h / effCap * 1000) / 10 : 0;
+    if (t > maxSimTaux) maxSimTaux = t;
+    if (t > 100) anyDep = true;
+  });
+
+  var barColor = maxSimTaux > 100 ? '#DC2626' : (maxSimTaux > 80 ? '#D97706' : '#2E7D32');
+  var barEl    = card.querySelector('[id^="simBar_"]');
+  var tauxEl   = card.querySelector('[id^="simTaux_"]');
+  var statutEl = card.querySelector('[id^="simStatut_"]');
+
+  if (barEl)  { barEl.style.width = Math.min(maxSimTaux, 100) + '%'; barEl.style.background = barColor; }
+  if (tauxEl) {
+    tauxEl.textContent = 'Max ' + maxSimTaux + '%';
+    tauxEl.className = 'sim-taux-val ' + (maxSimTaux > 100 ? 'taux-over' : (maxSimTaux > 80 ? 'taux-warn' : 'taux-ok'));
+  }
+  if (statutEl) {
+    if (anyDep) {
+      statutEl.innerHTML = '<i class="fa-solid fa-exclamation"></i> Overl.';
+      statutEl.className = 'sim-statut-badge cap-dep';
+    } else {
+      statutEl.innerHTML = '<i class="fa-solid fa-check"></i> OK';
+      statutEl.className = 'sim-statut-badge cap-ok';
+    }
+  }
+}
+
+function updateSimKpis() {
+  var totalMach = 0;
+  var totalCap  = 0;
+  var totalEmp  = 0;
+  var nbOk      = 0;
+  var nbDep     = 0;
+  var tauxSum   = 0;
+  var tauxCount = 0;
+
+  document.querySelectorAll('.sim-proc-card').forEach(function(card) {
+    var proc    = card.getAttribute('data-process');
+    var capH    = parseFloat(card.getAttribute('data-cap-hebdo')) || 112.5;
+    var origMach = parseInt(card.getAttribute('data-orig-mach')) || 1;
+    var origEmp  = parseInt(card.getAttribute('data-orig-emp')) || (origMach * 3);
+    var input   = card.querySelector('.sim-mach-input');
+    var nb      = parseInt(input ? input.value : 1) || 1;
+    var newCap  = capH * nb;
+    var empPerMach = origMach > 0 ? (origEmp / origMach) : 3;
+    totalMach  += nb;
+    totalCap   += newCap;
+    totalEmp   += Math.round(nb * empPerMach);
+
+    var weeksData = CAP_DATA[proc] || {};
+    var procDep   = false;
+    Object.keys(weeksData).forEach(function(week) {
+      var h = weeksData[week].heures || 0;
+      var t = newCap > 0 ? h / newCap * 100 : 0;
+      tauxSum += t;
+      tauxCount++;
+      if (t > 100) procDep = true;
+    });
+    if (procDep) nbDep++; else nbOk++;
+  });
+
+  var avgTaux = tauxCount > 0 ? Math.round(tauxSum / tauxCount * 10) / 10 : 0;
+
+  var el = function(id){ return document.getElementById(id); };
+  if (el('simTotalMach')) el('simTotalMach').textContent = totalMach;
+  if (el('simTotalCap'))  el('simTotalCap').textContent  = totalCap.toLocaleString('fr-FR') + ' h';
+  if (el('simTotalEmp'))  el('simTotalEmp').textContent  = totalEmp;
+  if (el('simNbOk'))      el('simNbOk').textContent      = nbOk;
+  if (el('simNbDep'))     el('simNbDep').textContent     = nbDep;
+  if (el('simAvgTaux'))   el('simAvgTaux').textContent   = avgTaux + '%';
+}
+
+function applySimulation() {
+  // Construit le tableau comparatif
+  var rows = [];
+  document.querySelectorAll('.sim-proc-card').forEach(function(card) {
+    var proc    = card.getAttribute('data-process');
+    var origMach = parseInt(card.getAttribute('data-orig-mach')) || 1;
+    var capH    = parseFloat(card.getAttribute('data-cap-hebdo')) || 112.5;
+    var input   = card.querySelector('.sim-mach-input');
+    var newMach  = parseInt(input ? input.value : origMach) || origMach;
+    if (newMach === origMach) return; // pas de changement
+
+    var origCap = capH * origMach;
+    var newCap  = capH * newMach;
+    var delta   = newMach - origMach;
+
+    // Calcule les taux avant/après
+    var weeksData = CAP_DATA[proc] || {};
+    var weeks     = Object.keys(weeksData).sort();
+    var origDep   = 0;
+    var newDep    = 0;
+    var origMaxT  = 0;
+    var newMaxT   = 0;
+
+    weeks.forEach(function(w) {
+      var h = weeksData[w].heures || 0;
+      var tOrig = origCap > 0 ? Math.round(h / origCap * 1000) / 10 : 0;
+      var tNew  = newCap  > 0 ? Math.round(h / newCap  * 1000) / 10 : 0;
+      if (tOrig > 100) origDep++;
+      if (tNew  > 100) newDep++;
+      if (tOrig > origMaxT) origMaxT = tOrig;
+      if (tNew  > newMaxT)  newMaxT  = tNew;
+    });
+
+    rows.push({
+      proc: proc, delta: delta, origMach: origMach, newMach: newMach,
+      origCap: origCap, newCap: newCap,
+      origDep: origDep, newDep: newDep,
+      origMaxT: origMaxT, newMaxT: newMaxT
+    });
+  });
+
+  var grid = document.getElementById('simCompareGrid');
+  var box  = document.getElementById('simResultBox');
+
+  if (!grid || !box) return;
+
+  if (rows.length === 0) {
+    box.style.display = 'none';
+    alert('Aucune modification détectée. Ajustez le nombre de machines d\'au moins un processus.');
+    return;
+  }
+
+  var html = '';
+  rows.forEach(function(r) {
+    var deltaStr   = (r.delta > 0 ? '+' : '') + r.delta;
+    var deltaClass = r.delta > 0 ? 'sim-delta-pos' : 'sim-delta-neg';
+    var depDelta   = r.newDep - r.origDep;
+    var depStr     = (depDelta <= 0 ? '' : '+') + depDelta;
+    var depClass   = depDelta < 0 ? 'taux-ok' : (depDelta === 0 ? '' : 'taux-over');
+
+    html += '<div class="sim-compare-row">';
+    html += '<div class="sim-compare-proc">' + r.proc + '<span class="sim-mach-delta ' + deltaClass + '">' + deltaStr + ' mach.</span></div>';
+    html += '<div class="sim-compare-cols">';
+    html += '<div class="sim-compare-col"><div class="scc-label">AVANT</div>';
+    html += '<div class="scc-val">' + r.origMach + ' mach.</div>';
+    html += '<div class="scc-sub">' + r.origCap + ' h/sem</div>';
+    html += '<div class="scc-taux ' + (r.origMaxT > 100 ? 'taux-over' : (r.origMaxT > 80 ? 'taux-warn' : 'taux-ok')) + '">Max ' + r.origMaxT + '%</div>';
+    html += '<div class="scc-dep">' + r.origDep + ' overl.</div></div>';
+    html += '<div class="sim-compare-arrow"><i class="fa-solid fa-arrow-right-long"></i></div>';
+    html += '<div class="sim-compare-col scc-after"><div class="scc-label">APRÈS</div>';
+    html += '<div class="scc-val">' + r.newMach + ' mach.</div>';
+    html += '<div class="scc-sub">' + r.newCap.toLocaleString('fr-FR') + ' h/sem</div>';
+    html += '<div class="scc-taux ' + (r.newMaxT > 100 ? 'taux-over' : (r.newMaxT > 80 ? 'taux-warn' : 'taux-ok')) + '">Max ' + r.newMaxT + '%</div>';
+    html += '<div class="scc-dep ' + depClass + '">' + r.newDep + ' overl. <span class="scc-dep-delta">' + depStr + '</span></div></div>';
+    html += '</div></div>';
+  });
+
+  grid.innerHTML = html;
+  box.style.display = 'block';
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function resetSimulation() {
+  document.querySelectorAll('.sim-proc-card').forEach(function(card) {
+    var orig  = parseInt(card.getAttribute('data-orig-mach')) || 1;
+    var input = card.querySelector('.sim-mach-input');
+    if (input) input.value = orig;
+    updateSimCard(card);
+  });
+  SIM_STATE = {};
+  updateSimKpis();
+  var box = document.getElementById('simResultBox');
+  if (box) box.style.display = 'none';
+}
+
+/* ── Export PDF ── */
+document.getElementById('exportPdf')?.addEventListener('click', function() {
+  if (typeof html2pdf === 'undefined') { alert('PDF non disponible'); return; }
+  html2pdf().set({
+    margin: 8, filename: 'matrice-capacite-usine-lear.pdf',
+    html2canvas: { scale: 2, useCORS: true },
+    jsPDF: { unit: 'mm', format: 'a3', orientation: 'landscape' }
+  }).from(document.getElementById('tabContentMatrix')).save();
+});
+
+document.getElementById('exportMatrixExcel')?.addEventListener('click', exportMatrixToCsv);
+document.getElementById('filterStatut')?.addEventListener('change', function() {
+  if (currentProc) renderDetail(currentProc);
+});
+document.getElementById('filterProcess')?.addEventListener('input', function() {
+  var q = this.value.toLowerCase();
+  document.querySelectorAll('.cap-process-item').forEach(function(item) {
+    var name = (item.getAttribute('data-process') || '').toLowerCase();
+    item.style.display = (!q || name.includes(q)) ? '' : 'none';
+  });
+});
+</script>
+{% endblock %}
+
+
+
+
+
+
+
+

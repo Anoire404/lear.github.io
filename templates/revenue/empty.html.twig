@@ -1,0 +1,39 @@
+{% extends 'base.html.twig' %}
+{% block title %}{{ 'nav.revenue'|trans }} — LEAR{% endblock %}
+{% block page_title %}{{ 'nav.revenue'|trans }}{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{{ path('revenue_import') }}" class="btn-topbar">
+    <i class="fa-solid fa-file-import"></i> {{ 'common.import'|trans }}
+  </a>
+{% endblock %}
+
+{% block content %}
+<div class="empty-state" style="padding:4rem">
+  <i class="fa-solid fa-euro-sign" style="font-size:3.5rem;color:var(--primary);opacity:.3;display:block;margin-bottom:1rem"></i>
+  <h2 style="margin-bottom:.5rem">{{ 'revenue.empty.title'|trans }}</h2>
+  <p style="color:var(--text-secondary);margin-bottom:1.5rem">
+    {{ 'revenue.empty.instructions'|trans|raw }}
+  </p>
+  <div style="display:flex;gap:1rem;justify-content:center;flex-wrap:wrap">
+    <div class="cap-status-item {% if priceCount > 0 %}cap-ok{% else %}cap-empty{% endif %}" style="width:220px">
+      <i class="fa-solid fa-{% if priceCount > 0 %}circle-check{% else %}circle-xmark{% endif %}"></i>
+      <div><strong>{{ 'revenue.empty.price'|trans }}</strong><span>{{ priceCount > 0 ? priceCount ~ ' ' ~ 'common.articles'|trans : 'common.not_imported'|trans }}</span></div>
+    </div>
+    <div class="cap-status-item {% if ediCount > 0 %}cap-ok{% else %}cap-empty{% endif %}" style="width:220px">
+      <i class="fa-solid fa-{% if ediCount > 0 %}circle-check{% else %}circle-xmark{% endif %}"></i>
+      <div><strong>EDI</strong><span>{{ ediCount > 0 ? ediCount ~ ' ' ~ 'common.articles'|trans : 'common.not_imported'|trans }}</span></div>
+    </div>
+  </div>
+  <div style="margin-top:1.5rem;display:flex;gap:1rem;justify-content:center;flex-wrap:wrap">
+    <a href="{{ path('revenue_import') }}" class="btn-topbar" style="display:inline-flex">
+      <i class="fa-solid fa-file-import"></i> {{ 'revenue.empty.import_prices'|trans }}
+    </a>
+    {% if ediCount == 0 %}
+      <a href="{{ path('capacity_import') }}" class="btn-topbar" style="display:inline-flex">
+        <i class="fa-solid fa-file-import"></i> {{ 'revenue.empty.import_edi'|trans }}
+      </a>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

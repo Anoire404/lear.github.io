@@ -1,0 +1,247 @@
+﻿{% extends 'base.html.twig' %}
+{% block title %}{{ 'show.title'|trans }} — LEAR{% endblock %}
+{% block page_title %}{{ 'show.title'|trans }}{% endblock %}
+
+{% block topbar_actions %}
+  <button class="btn-icon" id="exportPdf"   title="{{ 'show.export_pdf'|trans }}"><i class="fa-solid fa-file-pdf"></i></button>
+  <button class="btn-icon" id="exportExcel" title="{{ 'show.export_csv'|trans }}"><i class="fa-solid fa-file-excel"></i></button>
+  <form method="POST" action="{{ path('app_dashboard_delete_local', {token: localToken}) }}" id="deleteForm" style="display:inline">
+    <input type="hidden" name="_token" value="{{ csrf_token('delete_local_' ~ localToken) }}">
+    <button type="button" class="btn-icon btn-icon-danger" title="{{ 'common.delete'|trans }}" onclick="confirmDeleteDash()">
+      <i class="fa-solid fa-trash"></i>
+    </button>
+  </form>
+  <a href="{{ path('app_import') }}" class="btn-topbar">
+    <i class="fa-solid fa-plus"></i> {{ 'home.new_analysis'|trans }}
+  </a>
+{% endblock %}
+
+{% block content %}
+
+{% set processes = analysis.processes|default([]) %}
+{% set halls     = analysis.halls|default([]) %}
+{% set halls     = halls|sort((a,b) => a.hall <=> b.hall) %}
+
+<div id="dashboardCapture">
+
+  {# ── Badge mode local ─────────────────────────────────────────────────── #}
+  <div class="alert alert-warning alert-dismissible fade show mb-3" role="alert" style="border-left:4px solid #F57C00">
+    <i class="fa-solid fa-database-slash" style="color:#F57C00"></i>
+    <strong>{{ 'show_local.offline_mode'|trans }}</strong> — {{ 'show_local.offline_desc'|trans }}
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+  </div>
+
+  {# ── En-tête ──────────────────────────────────────────────────────────── #}
+  <div class="dash-header">
+    <div class="dash-header-left">
+      <div class="lear-logo-inline">
+        <div class="lear-circle-sm"><span>L</span></div>
+        <div>
+          <strong>LEAR<sup>®</sup> CORPORATION</strong>
+          <span>Production Dashboard</span>
+        </div>
+      </div>
+    </div>
+    <div class="dash-header-right">
+      <div class="dash-meta">
+        <i class="fa-solid fa-file-excel"></i>{{ fileName }}
+      </div>
+      <div class="dash-meta">
+        <i class="fa-solid fa-calendar"></i>{{ createdAt }}
+      </div>
+      <div class="dash-meta formula-inline">
+        <i class="fa-solid fa-calculator"></i>
+        <strong>A_PPH = 3600 ÷ A_Cycle_time</strong>
+      </div>
+    </div>
+  </div>
+
+  {# ── KPI Cards ───────────────────────────────────────────────────────── #}
+  {% if kpis is not empty %}
+  <div class="kpi-grid mt-3">
+    {% for kpi in kpis %}
+    <div class="kpi-card" style="border-top:3px solid {{ kpi.color }}">
+      <div class="kpi-icon" style="color:{{ kpi.color }}">
+        <i class="fa-solid {{ kpi.icon }}"></i>
+      </div>
+      <div class="kpi-value" style="color:{{ kpi.color }}">{{ kpi.value }}</div>
+      <div class="kpi-label">{{ kpi.label }}</div>
+      <div class="kpi-unit">{{ kpi.unit }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {# ── Section tableaux ─────────────────────────────────────────────────── #}
+  <div class="sap-table-section mt-4">
+
+    {% if halls|length > 1 %}
+    <div class="hall-tabs" id="hallTabs">
+      {% for hall in halls %}
+      <button class="hall-tab {% if loop.first %}active{% endif %}" data-hall="{{ hall.hall }}">
+        <i class="fa-solid fa-table-cells"></i>
+        {{ hall.label }}
+        <span class="hall-count">{{ hall.processes|length }}</span>
+      </button>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="sap-table-toolbar">
+      <div class="sap-table-title">
+        <i class="fa-solid fa-table"></i>
+        <span id="tableTitle">{{ 'show.table_title'|trans }}</span>
+        <span class="badge-count" id="tableCount">
+          {% if halls|length > 0 %}{{ 'show.rows_count'|trans({'%count%': halls[0].processes|length}) }}
+          {% else %}{{ 'show.processes_count'|trans({'%count%': processes|length}) }}{% endif %}
+        </span>
+      </div>
+      <div class="sap-search-wrap">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input type="text" id="searchProcess" placeholder="{{ 'common.search'|trans }}…" class="sap-search"/>
+      </div>
+    </div>
+
+    {% if halls|length > 0 %}
+      {% for hall in halls %}
+      <div class="hall-table-wrap {% if not loop.first %}hall-hidden{% endif %}"
+           id="hall_{{ hall.hall }}" data-hall="{{ hall.hall }}">
+        <div class="sap-table-wrapper">
+          <table class="sap-table">
+            <thead>
+              <tr>
+                <th class="th-num">#</th>
+                <th class="th-process">Process</th>
+                <th class="th-cc">Cost center</th>
+                <th class="th-mach">N of machines</th>
+                <th class="th-sep">SAP_ input</th>
+              </tr>
+              <tr class="th-sub">
+                <th colspan="3"></th><th></th>
+                <th class="th-qty">Qty of parts</th>
+                <th class="th-ct">A_Cycle time</th>
+                <th class="th-pph">A_PPH</th>
+              </tr>
+            </thead>
+            <tbody class="sap-tbody">
+              {% for p in hall.processes %}
+              <tr class="sap-row {% if p.is_main %}row-main{% else %}row-sub{% endif %} {{ loop.index is odd ? 'row-odd' : 'row-even' }}"
+                  data-process="{{ p.process|lower }}" data-cc="{{ p.costcenter|lower }}">
+                <td class="td-num">{{ loop.index }}</td>
+                <td class="td-process {% if p.is_main %}td-process-main{% else %}td-process-sub{% endif %}">
+                  {% if p.is_main %}<strong>{{ p.process }}</strong>{% else %}{{ p.process }}{% endif %}
+                </td>
+                <td class="td-cc">{{ p.is_main ? p.costcenter : '' }}</td>
+                <td class="td-mach td-center">{{ p.machines > 0 ? p.machines : '' }}</td>
+                <td class="td-qty td-center">{{ p.qty > 0 ? p.qty : '' }}</td>
+                <td class="td-ct td-center">{{ p.cycle_time }}</td>
+                <td class="td-pph td-center">
+                  <span class="pph-badge {% if p.a_pph >= 500 %}pph-high{% elseif p.a_pph >= 100 %}pph-mid{% else %}pph-low{% endif %}">
+                    {{ p.a_pph }}
+                  </span>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+            <tfoot>
+              <tr class="sap-footer">
+                <td colspan="3"><strong>{{ 'show.totals_averages'|trans }}</strong></td>
+                <td class="td-center"><strong>{{ hall.processes|map(p => p.machines)|reduce((c,v) => c+v, 0) }}</strong></td>
+                <td class="td-center"><strong>{{ hall.processes|map(p => p.qty)|reduce((c,v) => c+v, 0) }}</strong></td>
+                <td class="td-center"><strong>{{ (hall.processes|map(p => p.cycle_time)|reduce((c,v) => c+v, 0) / hall.processes|length)|round(1) }}</strong></td>
+                <td class="td-center">
+                  <span class="pph-badge pph-mid">{{ (hall.processes|map(p => p.a_pph)|reduce((c,v) => c+v, 0) / hall.processes|length)|round(0) }}</span>
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}
+    <div class="sap-table-wrapper">
+      <table class="sap-table">
+        <thead>
+          <tr>
+            <th class="th-num">#</th><th class="th-process">Process</th>
+            <th class="th-cc">Cost center</th><th class="th-mach">N of machines</th>
+            <th class="th-sep">SAP_ input</th>
+          </tr>
+          <tr class="th-sub">
+            <th colspan="3"></th><th></th>
+            <th class="th-qty">Qty of parts</th><th class="th-ct">A_Cycle time</th><th class="th-pph">A_PPH</th>
+          </tr>
+        </thead>
+        <tbody id="processTableBody">
+          {% for p in processes %}
+          <tr class="sap-row {{ loop.index is odd ? 'row-odd' : 'row-even' }}"
+              data-process="{{ p.process|lower }}" data-cc="{{ p.costcenter|lower }}">
+            <td class="td-num">{{ loop.index }}</td>
+            <td class="td-process td-process-main"><strong>{{ p.process }}</strong></td>
+            <td class="td-cc">{{ p.costcenter }}</td>
+            <td class="td-mach td-center">{{ p.machines }}</td>
+            <td class="td-qty td-center">{{ p.qty > 0 ? p.qty : '-' }}</td>
+            <td class="td-ct td-center">{{ p.cycle_time }}</td>
+            <td class="td-pph td-center">
+              <span class="pph-badge {% if p.a_pph >= 500 %}pph-high{% elseif p.a_pph >= 100 %}pph-mid{% else %}pph-low{% endif %}">{{ p.a_pph }}</span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr class="sap-footer">
+            <td colspan="3"><strong>{{ 'show.totals_averages'|trans }}</strong></td>
+            <td class="td-center"><strong>{{ processes|map(p => p.machines)|reduce((c,v) => c+v, 0) }}</strong></td>
+            <td class="td-center"><strong>{{ processes|map(p => p.qty)|reduce((c,v) => c+v, 0) }}</strong></td>
+            <td class="td-center"><strong>{{ (processes|map(p => p.cycle_time)|reduce((c,v) => c+v, 0) / processes|length)|round(1) }}</strong></td>
+            <td class="td-center">
+              <span class="pph-badge pph-mid">{{ (processes|map(p => p.a_pph)|reduce((c,v) => c+v, 0) / processes|length)|round(0) }}</span>
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    {% endif %}
+
+  </div>
+
+  {# ── Graphiques ────────────────────────────────────────────────────────── #}
+  {% if charts is not empty %}
+  <div class="charts-grid mt-4">
+    {% for chart in charts %}
+    <div class="chart-card">
+      <div class="chart-header">
+        <div class="chart-title"><i class="fa-solid fa-chart-bar"></i> {{ chart.title }}</div>
+        {% if chart.description %}<div class="chart-desc">{{ chart.description }}</div>{% endif %}
+      </div>
+      <div class="chart-container">
+        <canvas id="canvas_{{ chart.id }}"></canvas>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <script id="chartsData" type="application/json">{{ charts|json_encode()|raw }}</script>
+  {% endif %}
+
+</div>
+{% endblock %}
+
+{% block javascripts %}
+<script>
+  window.DASHBOARD_I18N = {
+    row: {{ 'show.js.row'|trans|json_encode|raw }},
+    rows: {{ 'show.js.rows'|trans|json_encode|raw }},
+    exportPdfUnavailable: {{ 'show.js.export_pdf_unavailable'|trans|json_encode|raw }},
+    exportPngUnavailable: {{ 'show.js.export_png_unavailable'|trans|json_encode|raw }}
+  };
+</script>
+<script src="{{ asset('js/dashboard.js') }}"></script>
+<script>
+  function confirmDeleteDash() {
+    if (confirm({{ 'show.js.confirm_delete'|trans|json_encode|raw }})) {
+      document.getElementById('deleteForm').submit();
+    }
+  }
+</script>
+{% endblock %}
+

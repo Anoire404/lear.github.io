@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="{{ app.request.locale }}" data-theme="light">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>{% block title %}LEAR Corporation — Dashboard{% endblock %}</title>
+
+  <link rel="stylesheet" href="{{ asset('css/vendor/bootstrap.min.css') }}"/>
+  <link rel="stylesheet" href="{{ asset('css/vendor/all.min.css') }}"/>
+  <link rel="stylesheet" href="{{ asset('css/style.css') }}?v={{ 'now'|date('YmdHis') }}"/>
+  {% block stylesheets %}{% endblock %}
+</head>
+<body>
+
+  {# ── SIDEBAR ── #}
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <div class="lear-logo">
+        <div class="lear-circle">
+          <span class="lear-l">L</span>
+        </div>
+        <div class="lear-name">
+          <span class="lear-main">LEAR<sup>®</sup></span>
+          <span class="lear-sub">CORPORATION</span>
+        </div>
+      </div>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="{{ path('app_home') }}"
+         class="nav-item {{ app.request.attributes.get('_route') == 'app_home' ? 'active' }}">
+        <i class="fa-solid fa-house"></i><span>{{ 'nav.home'|trans }}</span>
+      </a>
+      <a href="{{ path('app_import') }}"
+         class="nav-item {{ app.request.attributes.get('_route') starts with 'app_import' ? 'active' }}">
+        <i class="fa-solid fa-upload"></i><span>{{ 'nav.import'|trans }}</span>
+      </a>
+      <a href="{{ path('app_dashboard_list') }}"
+         class="nav-item {{ app.request.attributes.get('_route') starts with 'app_dashboard' ? 'active' }}">
+        <i class="fa-solid fa-gauge-high"></i><span>{{ 'nav.dashboards'|trans }}</span>
+      </a>
+      <a href="{{ path('capacity_dashboard') }}"
+         class="nav-item {{ app.request.attributes.get('_route') starts with 'capacity' ? 'active' }}">
+        <i class="fa-solid fa-chart-gantt"></i><span>{{ 'nav.capacity_planning'|trans }}</span>
+      </a>
+      <a href="{{ path('revenue_dashboard') }}"
+         class="nav-item {{ app.request.attributes.get('_route') starts with 'revenue' ? 'active' }}">
+        <i class="fa-solid fa-euro-sign"></i><span>{{ 'nav.revenue'|trans }}</span>
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="locale-switch">
+        <a href="{{ path('app_locale_switch', {locale: 'fr'}) }}"
+           class="locale-pill {{ app.request.locale == 'fr' ? 'active' }}">FR</a>
+        <a href="{{ path('app_locale_switch', {locale: 'en'}) }}"
+           class="locale-pill {{ app.request.locale == 'en' ? 'active' }}">EN</a>
+      </div>
+      <button class="theme-toggle" id="themeToggle">
+        <i class="fa-solid fa-moon"></i><span>{{ 'nav.dark_mode'|trans }}</span>
+      </button>
+      <button class="theme-toggle" id="qrModalOpenBtn" type="button">
+        <i class="fa-solid fa-qrcode"></i><span>{{ 'mobile.scan_qr'|trans }}</span>
+      </button>
+      <div class="sidebar-meta">
+        <i class="fa-brands fa-symfony"></i> Symfony 7
+      </div>
+    </div>
+  </aside>
+
+  {# ── SIDEBAR BACKDROP (mobile) ── #}
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+  {# ── QR CODE MODAL (accessible depuis toutes les pages) ── #}
+  <div class="edit-modal-overlay" id="qrModal" hidden>
+    <div class="edit-modal-box" style="max-width:340px">
+      <div class="edit-modal-header">
+        <div class="edit-modal-title">
+          <i class="fa-solid fa-qrcode"></i> {{ 'mobile.scan_qr'|trans }}
+        </div>
+        <button class="edit-modal-close" type="button" id="qrModalCloseBtn">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="edit-modal-body" style="text-align:center">
+        <img src="{{ path('app_mobile_qr') }}" alt="QR code" width="220" height="220"
+             style="border-radius:8px;border:1px solid var(--border);max-width:100%;height:auto">
+        <p style="margin:.9rem 0 0;color:var(--text-secondary);font-size:.85rem">{{ 'mobile.scan_qr_sub'|trans }}</p>
+      </div>
+    </div>
+  </div>
+
+  {# ── CHATBOT (accessible depuis toutes les pages) ── #}
+  <button class="chat-fab" id="chatFabBtn" type="button" title="{{ 'chat.title'|trans }}">
+    <i class="fa-solid fa-comment-dots"></i>
+    <span class="chat-fab-badge"></span>
+  </button>
+
+  <div class="chat-panel" id="chatPanel"
+       data-go-to-label="{{ 'chat.go_to_page'|trans }}"
+       data-error-label="{{ 'chat.reply.connection_error'|trans }}">
+    <div class="chat-panel-header">
+      <i class="fa-solid fa-robot"></i>
+      <div class="chat-panel-header-text">
+        <div class="chat-panel-title">{{ 'chat.title'|trans }}</div>
+        <div class="chat-panel-sub">{{ 'chat.subtitle'|trans }}</div>
+      </div>
+      <button class="chat-panel-close" id="chatPanelCloseBtn" type="button">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+    <div class="chat-messages" id="chatMessages">
+      <div class="chat-msg chat-msg-bot">{{ 'chat.welcome'|trans }}</div>
+    </div>
+    <form class="chat-panel-form" id="chatForm">
+      <input type="text" class="chat-panel-input" id="chatInput"
+             placeholder="{{ 'chat.placeholder'|trans }}" autocomplete="off">
+      <button type="submit" class="chat-panel-send" id="chatSendBtn">
+        <i class="fa-solid fa-paper-plane"></i>
+      </button>
+    </form>
+  </div>
+
+  {# ── MAIN ── #}
+  <div class="main-wrapper">
+    <header class="topbar">
+      <button class="sidebar-toggle" id="sidebarToggle">
+        <i class="fa-solid fa-bars"></i>
+      </button>
+      <div class="topbar-title">
+        <h1>{% block page_title %}LEAR Dashboard{% endblock %}</h1>
+        <span class="badge-symfony"><i class="fa-brands fa-symfony"></i> Symfony 7</span>
+        <span class="badge-php"><i class="fa-brands fa-php"></i> PHP 8.2</span>
+      </div>
+      <div class="topbar-actions">
+        {% block topbar_actions %}{% endblock %}
+      </div>
+    </header>
+
+    <main class="content-area">
+
+      {# Flash messages #}
+      {% for type, messages in app.flashes %}
+        {% for msg in messages %}
+          <div class="alert alert-{{ type == 'error' ? 'danger' : (type == 'success' ? 'success' : 'warning') }} alert-dismissible alert-flash fade show" role="alert">
+            <i class="fa-solid fa-{{ type == 'error' ? 'circle-exclamation' : (type == 'success' ? 'circle-check' : 'triangle-exclamation') }}"></i>
+            {{ msg }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+          </div>
+        {% endfor %}
+      {% endfor %}
+
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  {# ── JS ── #}
+  <script src="{{ asset('js/vendor/bootstrap.bundle.min.js') }}"></script>
+  <script src="{{ asset('js/vendor/chart.umd.min.js') }}"></script>
+  <script src="{{ asset('js/vendor/html2canvas.min.js') }}"></script>
+  <script src="{{ asset('js/vendor/html2pdf.bundle.min.js') }}"></script>
+  <script src="{{ asset('js/app.js') }}?v={{ 'now'|date('YmdHis') }}"></script>
+  {% block javascripts %}{% endblock %}
+</body>
+</html>

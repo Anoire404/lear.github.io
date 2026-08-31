@@ -1,0 +1,82 @@
+﻿{% extends 'base.html.twig' %}
+{% block title %}{{ 'home.title'|trans }} — LEAR Dashboard{% endblock %}
+{% block page_title %}{{ 'home.title'|trans }}{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{{ path('app_import') }}" class="btn-topbar">
+    <i class="fa-solid fa-plus"></i> {{ 'home.new_analysis'|trans }}
+  </a>
+{% endblock %}
+
+{% block content %}
+<div class="section-header">
+  <h2><i class="fa-solid fa-house"></i> {{ 'home.welcome'|trans }}</h2>
+  <p>{{ 'home.welcome_sub'|trans }}</p>
+</div>
+
+{# ── CTA Card ── #}
+<div class="cta-card">
+  <div class="cta-icon"><i class="fa-solid fa-chart-gantt"></i></div>
+  <div class="cta-body">
+    <h3>{{ 'home.cta_title'|trans }}</h3>
+    <p>{{ 'home.cta_sub'|trans }}</p>
+  </div>
+  <a href="{{ path('app_import') }}" class="btn-analyze">
+    <i class="fa-solid fa-upload"></i> {{ 'home.import_files'|trans }}
+  </a>
+</div>
+
+{# ── QR code mobile ── #}
+<div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow-sm);padding:1.25rem 1.5rem;margin-top:1.25rem;display:flex;align-items:center;gap:1.25rem;flex-wrap:wrap">
+  <img src="{{ path('app_mobile_qr') }}" alt="QR code" width="120" height="120"
+       style="border-radius:8px;border:1px solid var(--border);flex:0 0 auto">
+  <div>
+    <div style="font-weight:800;color:var(--text);display:flex;align-items:center;gap:.5rem;margin-bottom:.25rem">
+      <i class="fa-solid fa-qrcode" style="color:#D0021B"></i> {{ 'mobile.scan_qr'|trans }}
+    </div>
+    <p style="margin:0;color:var(--text-secondary);font-size:.85rem">{{ 'mobile.scan_qr_sub'|trans }}</p>
+  </div>
+</div>
+
+{# ── History ── #}
+{% if sessions is not empty %}
+<div class="section-header mt-4">
+  <h2><i class="fa-solid fa-clock-rotate-left"></i> {{ 'home.recent_analyses'|trans }}</h2>
+</div>
+<div class="sessions-grid">
+  {% for session in sessions %}
+  <a href="{{ session.status == 'done' ? path('app_dashboard', {id: session.id}) : '#' }}"
+     class="session-card {{ session.status }}">
+    <div class="session-header">
+      <span class="session-status status-{{ session.status }}">
+        <i class="fa-solid fa-{{ session.status == 'done' ? 'circle-check' : (session.status == 'error' ? 'circle-exclamation' : 'spinner fa-spin') }}"></i>
+        {{ ('home.status.' ~ session.status)|trans }}
+      </span>
+      <span class="session-date">{{ session.createdAt|date('d/m/Y H:i') }}</span>
+    </div>
+    <div class="session-files">
+      {% for file in session.excelFiles %}
+        <div class="session-file">
+          <i class="fa-solid fa-file-excel"></i>
+          <span>{{ file.originalName }}</span>
+          <small>{{ 'home.rows'|trans({'%count%': file.rowCount}) }}</small>
+        </div>
+      {% endfor %}
+    </div>
+    {% if session.summary %}
+    <p class="session-summary">{{ session.summary|slice(0, 100) }}...</p>
+    {% endif %}
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty-state mt-4">
+  <i class="fa-solid fa-chart-pie"></i>
+  <p>{{ 'home.no_analysis'|trans }}</p>
+  <a href="{{ path('app_import') }}" class="btn-analyze mt-3">
+    <i class="fa-solid fa-upload"></i> {{ 'nav.import'|trans }}
+  </a>
+</div>
+{% endif %}
+{% endblock %}
+

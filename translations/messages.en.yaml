@@ -1,0 +1,420 @@
+nav:
+  home: Home
+  import: Import
+  dashboards: Dashboards
+  capacity_planning: Capacity Planning
+  revenue: Revenue
+  dark_mode: Dark mode
+
+mobile:
+  scan_qr: Scan to open on your phone
+  scan_qr_sub: Opens this same dashboard on your phone (same WiFi network)
+
+chat:
+  title: LEAR Assistant
+  subtitle: Ask a question about your data
+  welcome: "Hi! I can answer questions about Capacity Planning and Revenue. Try for example: \"which processes are over capacity?\""
+  placeholder: Ask a question…
+  go_to_page: Go to this page
+  reply:
+    no_question: Ask me a question about production or revenue.
+    capacity_not_imported: Capacity Planning data isn't imported yet, I can't answer that right now.
+    no_overload: "Good news: no process is currently over capacity."
+    overloaded_count: "%count% processes are over capacity:"
+    hall1_stats: Here are the Hall 1 load curves (required hours vs capacity, weekly and monthly).
+    revenue_not_imported: Price data isn't imported yet, I can't calculate revenue right now.
+    total_revenue: "Total revenue is %ca% €, across %projects% projects."
+    total_margin: "Total margin: %profit% €."
+    total_pieces: "The plant processes a total of %pieces% pieces, for %hours% hours of production."
+    help_intro: "I can answer questions about Capacity Planning and Revenue. Examples:"
+    help_ex1: which processes are over capacity?
+    help_ex2: show hall1 stats
+    help_ex3: total revenue
+    help_ex4: how many pieces in total?
+    help_ex5: which articles go through the FAWL process?
+    unknown: "I didn't understand. Try for example: \"which processes are over capacity\" or \"show hall1 stats\"."
+    connection_error: Connection error, please try again.
+    process_not_found: "I couldn't tell which process you mean. Try for example: \"articles for the FAWL process\" or \"articles for the Sewing process\"."
+    process_no_articles: "No articles found for process %process%."
+    process_articles_intro: "%process%: %count% articles, %total% cumulative employees across these operations."
+    process_articles_more: "… and %more% more articles."
+    employees_word: employees
+
+home:
+  title: Home
+  new_analysis: New Analysis
+  welcome: Welcome to LEAR Production Dashboard
+  welcome_sub: Import Excel files to generate your interactive dashboard with KPIs, charts and insights
+  cta_title: Start a new analysis
+  cta_sub: Import Excel files (.xlsx, .xls) to generate an interactive dashboard with KPIs, charts and production insights
+  import_files: Import files
+  recent_analyses: Recent analyses
+  no_analysis: No analysis yet. Start by importing your Excel files!
+  rows: "%count% rows"
+  status:
+    done: Done
+    error: Error
+    pending: Pending
+    processing: Processing
+
+common:
+  import: Import
+  import_now: Import now
+  no_data: No data available
+  no_data_short: No data
+  rows: rows
+  articles: items
+  not_imported: Not imported
+  total: TOTAL
+  back: Back
+  view: View
+  delete: Delete
+  cancel: Cancel
+  loading: Loading…
+  search: Search
+
+show_local:
+  offline_mode: Offline mode
+  offline_desc: This analysis is loaded from the local file (the database is not connected).
+
+show:
+  title: Production Dashboard
+  export_pdf: Export PDF
+  export_csv: Export CSV
+  table_title: Production Summary — SAP Input
+  rows_count: "%count% rows"
+  processes_count: "%count% processes"
+  search_placeholder: Search process or cost center…
+  click_for_detail: Click to see details
+  totals_averages: TOTALS / AVERAGES
+  js:
+    row: row
+    rows: rows
+    export_pdf_unavailable: PDF export unavailable (library not loaded).
+    export_png_unavailable: PNG export unavailable (library not loaded).
+    confirm_delete: Delete this analysis? This action is irreversible.
+    load_error: Loading error.
+    cost_center: Cost center
+    pph_comparison: A_PPH Comparison
+    operations_detail: Operations detail
+    lines: lines
+    operation: Operation
+
+list:
+  title: History
+  page_title: Analysis history
+  delete_all: Delete all
+  saved_count: "%count% saved analysis(es)"
+  offline: Offline
+  processes_count: "%count% processes"
+  no_saved: No saved analysis.
+  import_file: Import a file
+  confirm_delete_title: Confirm deletion
+  confirm_delete_msg: Do you want to delete this analysis?
+  js:
+    delete_one: "Delete analysis #"
+    delete_one_msg: This action is irreversible. Continue?
+    delete_all_title: Delete all analyses
+    delete_all_msg: All analyses will be permanently deleted. Continue?
+
+mapping:
+  title: Column mapping
+  page_title: Select columns
+  heading: Column mapping
+  sub: "The <strong>A_Cycle time</strong> column was not detected automatically in <strong>%file%</strong>. Please select your columns manually."
+  optional: optional
+  ignore: Ignore
+  process_sub: Process name
+  costcenter_sub: Cost center
+  machines_sub: Number of machines
+  qty_sub: Quantity of parts
+  cycletime_sub: Required — numeric values in seconds
+  select_cycletime: Select the Cycle Time column
+  reminder: "Reminder:"
+  auto_calculated: calculated automatically
+  columns_count: "<strong>%count% columns</strong> in your file:"
+
+import:
+  title: Import
+  page_title: Production Analysis
+  heading: Import your Production Excel file
+  sub: Import a file containing the columns <strong>Process</strong>, <strong>Cost center</strong>, <strong>N of machines</strong>, <strong>Qty of parts</strong>, <strong>A_Cycle time</strong>
+  card_title: Production Excel File
+  card_sub: Drag your file here or click to browse
+  browse: Browse
+  calculate: Calculate A_PPH
+  step_read: Reading Excel
+  step_save: Saving
+  step_calc: PPH Calculation
+  step_dashboard: Dashboard
+  processing: Processing...
+  format:
+    title: Expected file format
+    formula_label: "Automatically calculated formula:"
+    formula_example: "Example: Cycle time = 37.4 s → A_PPH = 3600 / 37.4 = <strong>96 pcs/h</strong>"
+    other_cols_ignored: A_PPH = 3600 / A_Cycle_time — Other columns in your file are ignored
+    auto_detect: Automatic detection
+    auto_detect_sub: Columns are detected automatically
+    ignored_cols: Ignored columns
+    ignored_cols_sub: Only the 5 useful columns are processed
+    accepted_formats: Accepted formats
+    mb: MB
+    calc_pph: A_PPH calculation
+    calc_pph_formula: 3600 ÷ Cycle time = pieces / hour
+  js:
+    select_file: Please select an Excel file.
+    analyzing: Analyzing...
+    bad_format: ".%ext% format not supported. Use .xlsx, .xls or .csv"
+    too_large: File too large (max 10 MB)
+
+capacity:
+  empty:
+    instructions: Please import the ROUTING file (PPH sheet) and the EDI file first.
+  import:
+    title: Import Capacity
+    view_dashboard: View Dashboard
+    clear_edi: Clear EDI table
+    heading: Import LEAR Files
+    sub: Import the <strong>ROUTING</strong> file, the <strong>EDI</strong> file and the <strong>Summary</strong> file (N of machines)
+    rows_in_db: rows in database
+    edi_table: EDI Table
+    edi_summary: "%articles% articles × %weeks% weeks"
+    edi_legacy: "%count% rows (legacy format)"
+    drop_here: Drop file here
+    choose_routing: Choose ROUTING file…
+    choose_edi: Choose EDI file…
+    choose_summary: Choose Summary file…
+    choose_file_prefix: Choose
+    change_file: Change…
+    routing_file: ROUTING File
+    routing_file_sub: PPH sheet — PPH per material
+    edi_file: EDI File
+    edi_file_sub: Weekly customer demands
+    summary_file: Summary File
+    summary_file_sub: N of machines per process
+    select_one: Select at least one file to activate import
+    selected: selected
+    launch: Launch Import & Calculate
+    note: You can import files simultaneously or separately. Existing data will be replaced only for the imported file.
+    confirm_clear_edi: "⚠️ Clear the EDI table?\n\nAll EDI data will be deleted.\nThis action is irreversible."
+
+cap:
+  export_matrix: Export Matrix
+  export_matrix_title: Export Plant Matrix to CSV
+  export_pdf_title: Export to PDF
+  confirm_reimport: "Re-import will clear current data.\nContinue?"
+  reimport: Re-import
+  header_subtitle: Plant Load & Capacity Matrix — Parts & Hours
+  weeks_count: "%count% weeks"
+  hours_formula: "Hours = Σ (Qty ÷ PPH)"
+  kpi:
+    articles_edi: Articles (EDI)
+    weeks: Weeks
+    analyzed: analyzed
+    processes: Processes
+    production_lines: production lines
+    total_parts: Total Parts (plant)
+    total_volume: total volume
+    total_hours: Total Hours (plant)
+    h_manufacturing: h manufacturing
+    overloads: Overloads
+    overloaded_processes: overloaded processes
+  tabs:
+    detail: Detail by Process & Machines
+    charts: Hall 1 Charts
+    simulation: Simulation What-If
+    new: NEW
+  matrix:
+    title: Plant Load & Volume Matrix
+    mode_mixed_title: Show Parts and Hours
+    mode_mixed: Mixed View (Parts & Hours)
+    mode_hours_title: Show Hours and Capacity only
+    mode_hours: Hours (Load)
+    mode_pieces_title: Show Parts only
+    mode_pieces: Parts (Quantity)
+    search_process: Search process…
+    all_statuses: All statuses
+    within_capacity: Within capacity
+    overloads_only: Overloads only
+    download_csv_title: Download matrix as CSV
+    process: Process
+    mach: Mach.
+    cap_week: Cap./week
+    parts_qty: PARTS (Quantity)
+    hours_load: HOURS (Load)
+    status: Status
+    total_pcs: TOTAL PCS
+    total_hours: TOTAL HOURS
+    parts: parts
+    weeks_overloaded: "%count% week(s) overloaded"
+    overl: overl.
+    total_plant: TOTAL PLANT
+    plant: PLANT
+  detail:
+    plant_processes: "Plant Processes (%count%)"
+    filter: Filter
+    select_process: Select a process
+    overload: Overload
+    export_csv: Export CSV
+    target_rate: "Target rate"
+    click_process: Click on a process to view its weeks
+    weekly_load_vs_capacity: Weekly load rate vs Capacity
+    employees_needed_chart: Employees needed vs current (target rate applied)
+    current_employees: Current staff
+    reset_staffing: Reset
+    edit_staffing_per_week: Edit staff per week
+    emp_per_machine_short: emp./machine
+    emp_per_machine_title: "Employees needed per machine, weighted by real EDI load (not a fixed 1-per-machine assumption)"
+  charts:
+    view_by_week: "View by Week (Total Plant): Parts & Hours"
+    parts_left_axis: Parts (Left axis)
+    hours_right_axis: Hours (Right axis)
+    view_by_process: "View by Process (Total): Hours & Volumes"
+    process_count: "%count% Process"
+  sim:
+    title: Simulation What-If — Machine Adjustment
+    subtitle: Adjust the number of machines per process and see the real-time impact
+    reset: Reset
+    calculate_impact: Calculate impact
+    total_machines: Total machines
+    total_capacity: Total capacity (h/wk)
+    processes_in_capacity: Processes in capacity
+    remaining_overloads: Remaining overloads
+    avg_load_rate: Average load rate
+    machines: Machines
+    capacity: Capacity
+    week_abbr: wk
+    results: Simulation Results
+  nomatch:
+    title: "Materials not found in ROUTING (Control list):"
+    count: "%count% article(s)"
+    view_detail: View detail
+    desc: These articles present in the EDI have no matching manufacturing routing in the ROUTING (PPH) file. Their parts and hours are not counted in the matrix.
+    week: Week
+    qty_parts: Quantity (parts)
+    status: Status
+    not_routed: Not routed
+  hall1:
+    title: Hall 1 Load Curves
+    subtitle: "Required Hours vs available Capacity — %count% weeks analyzed"
+    definition: "Hall 1 = %count% process SHB-*"
+    target_rate: Target utilization rate
+    effective_capacity: "Effective capacity = Max capacity × <strong style=\"color:#D0021B\">90%</strong> — Red <span style=\"color:#D0021B;font-weight:700\">●</span> points = overload"
+    load_rate_weekly: Hall 1 Load rate — By week
+    employees_needed: Hall 1 Employees needed vs current (whole plant)
+    required_hours: Required Hours
+    target_capacity: Target capacity
+    max_capacity: Max capacity
+    load_monthly: Hall 1 Load — By month (monthly aggregation)
+    hours: Hours
+    parts_volume: Hall 1 Parts volume — By week
+    parts_volume_legend: "(green = within target capacity | red = overload)"
+  editmach:
+    title: Edit N of Machines
+    label: Number of machines assigned to this process
+    capacity: Capacity
+    save: Save
+
+revenue:
+  empty:
+    title: Incomplete data
+    instructions: Revenue calculation requires the <strong>Price</strong> file and the <strong>EDI</strong> file (imported from Capacity Planning).
+    price: Price
+    import_prices: Import prices
+    import_edi: Import EDI
+  import:
+    title: Import Prices
+    view_table: View table
+    heading: Import the Price file
+    sub: Import the price-per-article Excel file (columns <strong>Material</strong> and <strong>Amount</strong>)
+    table_label: prix_par_piece table
+    articles_in_db: items in database
+    price_file: Price File
+    price_file_sub: Price-per-article export
+    cost_table_label: cout table
+    cost_file: Cost File
+    cost_file_sub: Costing-per-article export (columns Material and Costing result, per 1000 pieces)
+    drop_here: Drop the file here
+    choose_file: Choose file…
+    change_file: Change…
+    select_to_activate: Select a file to enable import
+    bad_format: .xlsx or .xls format required
+    file_selected: File selected
+    importing: Importing…
+    replace_note: Existing data in the corresponding table (prix_par_piece and/or cout) will be replaced.
+  dashboard:
+    heading: Plant revenue
+    sub: Total EDI quantity (13 weeks) × Price per piece, article by article
+  kpi:
+    articles_edi: EDI Articles
+    references: references
+    total_pieces: Total pieces
+    weeks_count: "%count% weeks"
+    total_plant: total plant
+    see_anomalies: see Anomalies
+    no_price_found: No price found
+    multiple_prices: Multiple prices
+    total_profit: Total profit
+    based_on_costed: "based on %count% costed items"
+  tabs:
+    overview: Overview
+    weekly: By week
+    project: By project
+    article: By article
+    profit: Profit & Loss
+    anomalies: Anomalies
+  overview:
+    insight: The <strong>top 5 projects</strong> account for <strong>%share% %</strong> of total revenue (%sum% € out of %total% €).
+    top5_projects: Top 5 projects
+    top5_articles: Top 5 articles
+    weeks_count: "%count% weeks"
+    weeks_sub: Period covered by the EDI file
+    projects_count: "%count% projects"
+    projects_sub: Active customers / programs
+    priced_count: "%count% priced articles"
+    priced_sub: Counted in revenue
+  chart:
+    qty_axis: Quantity (left axis)
+    revenue_axis: Revenue € (right axis)
+    qty: Quantity
+    revenue_eur: Revenue (€)
+    tooltip_qty: Quantity
+    tooltip_revenue: Revenue
+  weekly:
+    chart_title: Revenue trend
+    search: Search a week…
+    week: Week
+    no_match: No week matches your search.
+  project:
+    chart_title: Revenue by project (Top 10 + Others)
+    count: "%count% projects, sorted by revenue descending"
+    search: Search a project…
+    project: Project
+    articles: Articles
+    no_match: No project matches your search.
+    other_projects: Other projects
+  article:
+    count: "%count% priced articles, sorted by revenue descending"
+    search: Search an article (Material)…
+    total_qty: Total quantity
+    unit_price: Price / piece
+    unit_cost: Cost / piece
+    no_match: No article matches your search.
+  profit:
+    chart_title: Profit / Loss by project
+    profit: Profit
+    loss: Loss
+    cost: Cost
+    margin: Margin
+    tooltip_profit: Profit
+    tooltip_loss: Loss
+    coverage: "Profit calculated for %costed% of %total% priced articles (the rest have no cost data)."
+    no_cost_data: No cost data imported yet. Import the Cost file to see profit and loss by project.
+    import_cost: Import the Cost file
+  anomalies:
+    no_price_title: Articles with no price found
+    no_price_sub: "%count% EDI articles have no match in the price table — not included in revenue"
+    total_qty_13w: Total quantity (13 weeks)
+    multi_price_title: Articles with multiple prices (anomaly)
+    multi_price_sub: "%count% articles have several different prices in the price file — not included in revenue until the ambiguity is resolved"
+    prices_found: Prices found

@@ -1,0 +1,133 @@
+{% extends 'base.html.twig' %}
+{% block title %}{{ 'mapping.title'|trans }} — LEAR{% endblock %}
+{% block page_title %}{{ 'mapping.page_title'|trans }}{% endblock %}
+
+{% block content %}
+<div class="section-header">
+  <h2><i class="fa-solid fa-table-columns"></i> {{ 'mapping.heading'|trans }}</h2>
+  <p>
+    {{ 'mapping.sub'|trans({'%file%': fileName})|raw }}
+  </p>
+</div>
+
+<div class="mapping-card">
+  <form action="{{ path('app_import_mapping') }}" method="POST">
+
+    <div class="mapping-grid">
+
+      <div class="mapping-row">
+        <div class="mapping-label">
+          <i class="fa-solid fa-gears"></i>
+          <div>
+            <strong>Process</strong>
+            <span>{{ 'mapping.process_sub'|trans }} <em>({{ 'mapping.optional'|trans }})</em></span>
+          </div>
+        </div>
+        <select name="col_process" class="mapping-select">
+          <option value="">— {{ 'mapping.ignore'|trans }} —</option>
+          {% for col in columns %}
+          <option value="{{ col }}" {{ map.process == col ? 'selected' }}>{{ col }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="mapping-row">
+        <div class="mapping-label">
+          <i class="fa-solid fa-building"></i>
+          <div>
+            <strong>Cost Center</strong>
+            <span>{{ 'mapping.costcenter_sub'|trans }} <em>({{ 'mapping.optional'|trans }})</em></span>
+          </div>
+        </div>
+        <select name="col_costcenter" class="mapping-select">
+          <option value="">— {{ 'mapping.ignore'|trans }} —</option>
+          {% for col in columns %}
+          <option value="{{ col }}" {{ map.costcenter == col ? 'selected' }}>{{ col }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="mapping-row">
+        <div class="mapping-label">
+          <i class="fa-solid fa-industry"></i>
+          <div>
+            <strong>N of Machines</strong>
+            <span>{{ 'mapping.machines_sub'|trans }} <em>({{ 'mapping.optional'|trans }})</em></span>
+          </div>
+        </div>
+        <select name="col_machines" class="mapping-select">
+          <option value="">— {{ 'mapping.ignore'|trans }} —</option>
+          {% for col in columns %}
+          <option value="{{ col }}" {{ map.machines == col ? 'selected' }}>{{ col }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="mapping-row">
+        <div class="mapping-label">
+          <i class="fa-solid fa-box"></i>
+          <div>
+            <strong>Qty of Parts</strong>
+            <span>{{ 'mapping.qty_sub'|trans }} <em>({{ 'mapping.optional'|trans }})</em></span>
+          </div>
+        </div>
+        <select name="col_qty" class="mapping-select">
+          <option value="">— {{ 'mapping.ignore'|trans }} —</option>
+          {% for col in columns %}
+          <option value="{{ col }}" {{ map.qty == col ? 'selected' }}>{{ col }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="mapping-row required">
+        <div class="mapping-label">
+          <i class="fa-solid fa-clock"></i>
+          <div>
+            <strong>A_Cycle Time <span class="text-danger">*</span></strong>
+            <span>{{ 'mapping.cycletime_sub'|trans }}</span>
+          </div>
+        </div>
+        <select name="col_cycletime" class="mapping-select" required>
+          <option value="">— {{ 'mapping.select_cycletime'|trans }} —</option>
+          {% for col in columns %}
+          <option value="{{ col }}" {{ map.cycletime == col ? 'selected' }}>{{ col }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+    </div>
+
+    <div class="formula-banner mb-4">
+      <i class="fa-solid fa-calculator"></i>
+      <div>
+        <strong>{{ 'mapping.reminder'|trans }}</strong>
+        <span>A_PPH = 3600 ÷ A_Cycle_time ({{ 'mapping.auto_calculated'|trans }})</span>
+      </div>
+    </div>
+
+    <div class="columns-preview">
+      <p><i class="fa-solid fa-list"></i> {{ 'mapping.columns_count'|trans({'%count%': columns|length})|raw }}</p>
+      <div class="columns-list">
+        {% for col in columns %}
+        <span class="col-badge-preview
+          {{ map.cycletime == col ? 'col-salaire' :
+            (map.process == col ? 'col-nom' :
+            (map.costcenter == col ? 'col-age' : '')) }}">
+          {{ col }}
+        </span>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="mapping-actions">
+      <a href="{{ path('app_import') }}" class="btn-secondary">
+        <i class="fa-solid fa-arrow-left"></i> {{ 'common.back'|trans }}
+      </a>
+      <button type="submit" class="btn-analyze">
+        <i class="fa-solid fa-calculator"></i> {{ 'import.calculate'|trans }}
+      </button>
+    </div>
+
+  </form>
+</div>
+{% endblock %}

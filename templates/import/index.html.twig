@@ -1,0 +1,179 @@
+﻿{% extends 'base.html.twig' %}
+{% block title %}{{ 'import.title'|trans }} — LEAR Corporation{% endblock %}
+{% block page_title %}{{ 'import.page_title'|trans }}{% endblock %}
+
+{% block content %}
+<div class="section-header">
+  <h2><i class="fa-solid fa-file-excel"></i> {{ 'import.heading'|trans }}</h2>
+  <p>{{ 'import.sub'|trans|raw }}</p>
+</div>
+
+<form action="{{ path('app_import_upload') }}"
+      method="POST"
+      enctype="multipart/form-data"
+      id="uploadForm"
+      novalidate>
+
+  <div class="upload-single">
+    <div class="upload-card" id="dropzone1">
+      <div class="upload-icon"><i class="fa-solid fa-file-arrow-up"></i></div>
+      <h3>{{ 'import.card_title'|trans }}</h3>
+      <p>{{ 'import.card_sub'|trans }}</p>
+      <input type="file" name="excel1" id="excel1"
+             accept=".xlsx,.xls,.csv" class="d-none" />
+      <button type="button" class="btn-upload"
+              onclick="document.getElementById('excel1').click()">
+        <i class="fa-solid fa-folder-open"></i> {{ 'import.browse'|trans }}
+      </button>
+      <div class="file-info" id="file1Info" hidden>
+        <i class="fa-solid fa-circle-check"></i>
+        <span id="file1Name"></span>
+        <small id="file1Size" class="ms-2"></small>
+      </div>
+    </div>
+  </div>
+
+  <div class="analyze-action">
+    <button type="submit" class="btn-analyze" id="analyzeBtn"
+            style="opacity:.45;cursor:not-allowed;pointer-events:none">
+      <i class="fa-solid fa-calculator"></i> {{ 'import.calculate'|trans }}
+    </button>
+  </div>
+
+  <div class="progress-container" id="progressContainer" hidden>
+    <div class="progress-steps">
+      <div class="step active" id="step1">
+        <div class="step-icon"><i class="fa-solid fa-file-excel"></i></div>
+        <span>{{ 'import.step_read'|trans }}</span>
+      </div>
+      <div class="step-line"></div>
+      <div class="step" id="step2">
+        <div class="step-icon"><i class="fa-solid fa-database"></i></div>
+        <span>{{ 'import.step_save'|trans }}</span>
+      </div>
+      <div class="step-line"></div>
+      <div class="step" id="step3">
+        <div class="step-icon"><i class="fa-solid fa-calculator"></i></div>
+        <span>{{ 'import.step_calc'|trans }}</span>
+      </div>
+      <div class="step-line"></div>
+      <div class="step" id="step4">
+        <div class="step-icon"><i class="fa-solid fa-chart-line"></i></div>
+        <span>{{ 'import.step_dashboard'|trans }}</span>
+      </div>
+    </div>
+    <div class="progress mt-3">
+      <div class="progress-bar progress-bar-striped progress-bar-animated"
+           id="progressBar" role="progressbar" style="width:25%"></div>
+    </div>
+    <p class="progress-label">{{ 'import.processing'|trans }}</p>
+  </div>
+
+</form>
+
+{# ── Format attendu ──────────────────────────────────────────────────────── #}
+<div class="format-section mt-4">
+  <h3><i class="fa-solid fa-table"></i> {{ 'import.format.title'|trans }}</h3>
+
+  <div class="formula-banner">
+    <i class="fa-solid fa-calculator"></i>
+    <div>
+      <strong>{{ 'import.format.formula_label'|trans }}</strong>
+      <span>A_PPH = 3600 ÷ A_Cycle_time</span>
+    </div>
+    <div class="formula-example">
+      {{ 'import.format.formula_example'|trans|raw }}
+    </div>
+  </div>
+
+  <div class="format-table-wrapper mt-3">
+    <table class="format-table">
+      <thead>
+        <tr>
+          <th><i class="fa-solid fa-gears"></i> Process</th>
+          <th><i class="fa-solid fa-building"></i> Cost center</th>
+          <th><i class="fa-solid fa-industry"></i> N of machines</th>
+          <th><i class="fa-solid fa-box"></i> Qty of parts</th>
+          <th><i class="fa-solid fa-clock"></i> A_Cycle time</th>
+          <th style="background:#A50116"><i class="fa-solid fa-chart-line"></i> A_PPH (calculé)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Sewing</td>
+          <td>SHB-SE01</td>
+          <td>18</td>
+          <td>298</td>
+          <td>37.4</td>
+          <td class="td-pph-example">96</td>
+        </tr>
+        <tr>
+          <td>LineUp_S2C</td>
+          <td>SHB-LU01</td>
+          <td>42</td>
+          <td>291</td>
+          <td>63.3</td>
+          <td class="td-pph-example">57</td>
+        </tr>
+        <tr>
+          <td>Punch_S2C</td>
+          <td>SHB-P001</td>
+          <td>5</td>
+          <td>342</td>
+          <td>10.36</td>
+          <td class="td-pph-example">347</td>
+        </tr>
+        <tr class="text-muted">
+          <td colspan="6" class="text-center fst-italic py-2">
+            {{ 'import.format.other_cols_ignored'|trans }}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="info-grid mt-3">
+    <div class="info-card">
+      <i class="fa-solid fa-wand-magic-sparkles" style="color:var(--primary)"></i>
+      <div>
+        <strong>{{ 'import.format.auto_detect'|trans }}</strong>
+        <span>{{ 'import.format.auto_detect_sub'|trans }}</span>
+      </div>
+    </div>
+    <div class="info-card">
+      <i class="fa-solid fa-filter" style="color:var(--primary)"></i>
+      <div>
+        <strong>{{ 'import.format.ignored_cols'|trans }}</strong>
+        <span>{{ 'import.format.ignored_cols_sub'|trans }}</span>
+      </div>
+    </div>
+    <div class="info-card">
+      <i class="fa-solid fa-file-excel" style="color:var(--success)"></i>
+      <div>
+        <strong>{{ 'import.format.accepted_formats'|trans }}</strong>
+        <span>.xlsx, .xls, .csv — max 10 {{ 'import.format.mb'|trans }}</span>
+      </div>
+    </div>
+    <div class="info-card">
+      <i class="fa-solid fa-calculator" style="color:var(--primary)"></i>
+      <div>
+        <strong>{{ 'import.format.calc_pph'|trans }}</strong>
+        <span>{{ 'import.format.calc_pph_formula'|trans }}</span>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block javascripts %}
+<script>
+  window.UPLOAD_I18N = {
+    selectFile: {{ 'import.js.select_file'|trans|json_encode|raw }},
+    analyzing:  {{ 'import.js.analyzing'|trans|json_encode|raw }},
+    badFormat:  {{ 'import.js.bad_format'|trans|json_encode|raw }},
+    tooLarge:   {{ 'import.js.too_large'|trans|json_encode|raw }}
+  };
+</script>
+<script src="{{ asset('js/upload.js') }}"></script>
+{% endblock %}
+

@@ -1,0 +1,475 @@
+﻿{% extends 'base.html.twig' %}
+{% block title %}{{ 'show.title'|trans }} — LEAR{% endblock %}
+{% block page_title %}{{ 'show.title'|trans }}{% endblock %}
+
+{% block topbar_actions %}
+  <button class="btn-icon" id="exportPdf"   title="{{ 'show.export_pdf'|trans }}"><i class="fa-solid fa-file-pdf"></i></button>
+  <button class="btn-icon" id="exportExcel" title="{{ 'show.export_csv'|trans }}"><i class="fa-solid fa-file-excel"></i></button>
+  <form method="POST" action="{{ path('app_dashboard_delete', {id: session.id}) }}" id="deleteForm" style="display:inline">
+    <input type="hidden" name="_token" value="{{ csrf_token('delete_session_' ~ session.id) }}">
+    <button type="button" class="btn-icon btn-icon-danger" title="{{ 'common.delete'|trans }}"
+            onclick="confirmDeleteDash()">
+      <i class="fa-solid fa-trash"></i>
+    </button>
+  </form>
+  <a href="{{ path('app_import') }}" class="btn-topbar">
+    <i class="fa-solid fa-plus"></i> {{ 'home.new_analysis'|trans }}
+  </a>
+{% endblock %}
+
+{% block content %}
+
+{% set processes = analysis.processes|default([]) %}
+{% set halls     = analysis.halls|default([]) %}
+{% set file      = session.excelFiles|first %}
+
+{# Trie les halls : hall=1 toujours en premier #}
+{% set halls = halls|sort((a,b) => a.hall <=> b.hall) %}
+
+<div id="dashboardCapture">
+
+  {# ── En-tête ──────────────────────────────────────────────────────────── #}
+  <div class="dash-header">
+    <div class="dash-header-left">
+      <div class="lear-logo-inline">
+        <div class="lear-circle-sm"><span>L</span></div>
+        <div>
+          <strong>LEAR<sup>®</sup> CORPORATION</strong>
+          <span>Production Dashboard</span>
+        </div>
+      </div>
+    </div>
+    <div class="dash-header-right">
+      <div class="dash-meta">
+        <i class="fa-solid fa-file-excel"></i>
+        {{ file ? file.originalName : 'N/A' }}
+      </div>
+      <div class="dash-meta">
+        <i class="fa-solid fa-calendar"></i>
+        {{ session.createdAt|date('d/m/Y H:i') }}
+      </div>
+      <div class="dash-meta formula-inline">
+        <i class="fa-solid fa-calculator"></i>
+        <strong>A_PPH = 3600 ÷ A_Cycle_time</strong>
+      </div>
+    </div>
+  </div>
+
+  {# ── KPI Cards ───────────────────────────────────────────────────────── #}
+  {% if kpis is not empty %}
+  <div class="kpi-grid mt-3">
+    {% for kpi in kpis %}
+    <div class="kpi-card" style="border-top:3px solid {{ kpi.color }}">
+      <div class="kpi-icon" style="color:{{ kpi.color }}">
+        <i class="fa-solid {{ kpi.icon }}"></i>
+      </div>
+      <div class="kpi-value" style="color:{{ kpi.color }}">{{ kpi.value }}</div>
+      <div class="kpi-label">{{ kpi.label }}</div>
+      <div class="kpi-unit">{{ kpi.unit }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {# ── Section tableaux ─────────────────────────────────────────────────── #}
+  <div class="sap-table-section mt-4">
+
+    {# ── Onglets Hall 1 / Hall 2 ── #}
+    {% if halls|length > 1 %}
+    <div class="hall-tabs" id="hallTabs">
+      {% for hall in halls %}
+      <button class="hall-tab {% if loop.first %}active{% endif %}"
+              data-hall="{{ hall.hall }}">
+        <i class="fa-solid fa-table-cells"></i>
+        {{ hall.label }}
+        <span class="hall-count">{{ hall.processes|length }}</span>
+      </button>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {# ── Toolbar recherche ── #}
+    <div class="sap-table-toolbar">
+      <div class="sap-table-title">
+        <i class="fa-solid fa-table"></i>
+        <span id="tableTitle">{{ 'show.table_title'|trans }}</span>
+        <span class="badge-count" id="tableCount">
+          {% if halls|length > 0 %}
+            {{ 'show.rows_count'|trans({'%count%': halls[0].processes|length}) }}
+          {% else %}
+            {{ 'show.processes_count'|trans({'%count%': processes|length}) }}
+          {% endif %}
+        </span>
+      </div>
+      <div class="sap-search-wrap">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input type="text" id="searchProcess"
+               placeholder="{{ 'show.search_placeholder'|trans }}"
+               class="sap-search" />
+      </div>
+    </div>
+
+    {# ── Un tableau par Hall ── #}
+    {% if halls|length > 0 %}
+      {% for hall in halls %}
+      <div class="hall-table-wrap {% if not loop.first %}hall-hidden{% endif %}"
+           id="hall_{{ hall.hall }}"
+           data-hall="{{ hall.hall }}">
+        <div class="sap-table-wrapper">
+          <table class="sap-table">
+            <thead>
+              <tr>
+                <th class="th-num">#</th>
+                <th class="th-process">Process</th>
+                <th class="th-cc">Cost center</th>
+                <th class="th-mach">N of machines</th>
+                <th class="th-sep">SAP_ input</th>
+              </tr>
+              <tr class="th-sub">
+                <th colspan="3"></th>
+                <th></th>
+                <th class="th-qty">Qty of parts</th>
+                <th class="th-ct">A_Cycle time</th>
+                <th class="th-pph">A_PPH</th>
+              </tr>
+            </thead>
+            <tbody class="sap-tbody">
+              {% for p in hall.processes %}
+              <tr class="sap-row {% if p.is_main %}row-main row-clickable{% else %}row-sub{% endif %} {{ loop.index is odd ? 'row-odd' : 'row-even' }}"
+                  data-process="{{ p.process|lower }}"
+                  data-cc="{{ p.costcenter|lower }}"
+                  data-index="{{ p.index }}"
+                  {% if p.is_main %}onclick="openProcessModal({{ hall.hall }}, {{ p.index }})" title="{{ 'show.click_for_detail'|trans }}"{% endif %}>
+                <td class="td-num">{{ loop.index }}</td>
+                <td class="td-process {% if p.is_main %}td-process-main{% else %}td-process-sub{% endif %}">
+                  {% if p.is_main %}<strong>{{ p.process }}</strong>{% else %}{{ p.process }}{% endif %}
+                </td>
+                <td class="td-cc">{{ p.is_main ? p.costcenter : '' }}</td>
+                <td class="td-mach td-center">{{ p.machines > 0 ? p.machines : '' }}</td>
+                <td class="td-qty td-center">{{ p.qty > 0 ? p.qty : '' }}</td>
+                <td class="td-ct td-center">{{ p.cycle_time }}</td>
+                <td class="td-pph td-center">
+                  <span class="pph-badge {% if p.a_pph >= 500 %}pph-high{% elseif p.a_pph >= 100 %}pph-mid{% else %}pph-low{% endif %}">
+                    {{ p.a_pph }}
+                  </span>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+            <tfoot>
+              <tr class="sap-footer">
+                <td colspan="3"><strong>{{ 'show.totals_averages'|trans }}</strong></td>
+                <td class="td-center"><strong>{{ hall.processes|map(p => p.machines)|reduce((c,v) => c+v, 0) }}</strong></td>
+                <td class="td-center"><strong>{{ hall.processes|map(p => p.qty)|reduce((c,v) => c+v, 0) }}</strong></td>
+                <td class="td-center"><strong>{{ (hall.processes|map(p => p.cycle_time)|reduce((c,v) => c+v, 0) / hall.processes|length)|round(1) }}</strong></td>
+                <td class="td-center">
+                  <span class="pph-badge pph-mid">
+                    {{ (hall.processes|map(p => p.a_pph)|reduce((c,v) => c+v, 0) / hall.processes|length)|round(0) }}
+                  </span>
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+      {% endfor %}
+
+    {% else %}
+    {# Fallback format générique (pas de halls) #}
+    <div class="sap-table-wrapper">
+      <table class="sap-table" id="processTable">
+        <thead>
+          <tr>
+            <th class="th-num">#</th>
+            <th class="th-process">Process</th>
+            <th class="th-cc">Cost center</th>
+            <th class="th-mach">N of machines</th>
+            <th class="th-sep">SAP_ input</th>
+          </tr>
+          <tr class="th-sub">
+            <th colspan="3"></th><th></th>
+            <th class="th-qty">Qty of parts</th>
+            <th class="th-ct">A_Cycle time</th>
+            <th class="th-pph">A_PPH</th>
+          </tr>
+        </thead>
+        <tbody id="processTableBody">
+          {% for p in processes %}
+          <tr class="sap-row row-main row-clickable {{ loop.index is odd ? 'row-odd' : 'row-even' }}"
+              data-process="{{ p.process|lower }}" data-cc="{{ p.costcenter|lower }}"
+              data-index="{{ p.index }}"
+              onclick="openProcessModal(1, {{ p.index }})" title="{{ 'show.click_for_detail'|trans }}">
+            <td class="td-num">{{ loop.index }}</td>
+            <td class="td-process td-process-main"><strong>{{ p.process }}</strong></td>
+            <td class="td-cc">{{ p.costcenter }}</td>
+            <td class="td-mach td-center">{{ p.machines }}</td>
+            <td class="td-qty td-center">{{ p.qty > 0 ? p.qty : '-' }}</td>
+            <td class="td-ct td-center">{{ p.cycle_time }}</td>
+            <td class="td-pph td-center">
+              <span class="pph-badge {% if p.a_pph >= 500 %}pph-high{% elseif p.a_pph >= 100 %}pph-mid{% else %}pph-low{% endif %}">
+                {{ p.a_pph }}
+              </span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr class="sap-footer">
+            <td colspan="3"><strong>{{ 'show.totals_averages'|trans }}</strong></td>
+            <td class="td-center"><strong>{{ processes|map(p => p.machines)|reduce((c,v) => c+v, 0) }}</strong></td>
+            <td class="td-center"><strong>{{ processes|map(p => p.qty)|reduce((c,v) => c+v, 0) }}</strong></td>
+            <td class="td-center"><strong>{{ (processes|map(p => p.cycle_time)|reduce((c,v) => c+v, 0) / processes|length)|round(1) }}</strong></td>
+            <td class="td-center">
+              <span class="pph-badge pph-mid">{{ (processes|map(p => p.a_pph)|reduce((c,v) => c+v, 0) / processes|length)|round(0) }}</span>
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    {% endif %}
+
+  </div>
+
+  {# ── Graphiques (basés sur Hall 1) ────────────────────────────────────── #}
+  {% if charts is not empty %}
+  <div class="charts-grid mt-4">
+    {% for chart in charts %}
+    <div class="chart-card">
+      <div class="chart-header">
+        <div class="chart-title"><i class="fa-solid fa-chart-bar"></i> {{ chart.title }}</div>
+        {% if chart.description %}<div class="chart-desc">{{ chart.description }}</div>{% endif %}
+      </div>
+      <div class="chart-container">
+        <canvas id="canvas_{{ chart.id }}"></canvas>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <script id="chartsData" type="application/json">{{ charts|json_encode()|raw }}</script>
+  {% endif %}
+
+</div>
+
+{# ── Modal détail processus ───────────────────────────────────────────────── #}
+<div class="pm-overlay" id="processModal" hidden>
+  <div class="pm-panel">
+
+    {# Header rouge LEAR #}
+    <div class="pm-header">
+      <div class="pm-header-left">
+        <div class="pm-icon"><i class="fa-solid fa-gears"></i></div>
+        <div>
+          <div class="pm-title" id="modalProcessName">—</div>
+          <div class="pm-subtitle" id="modalSubtitle"></div>
+        </div>
+      </div>
+      <button class="pm-close" onclick="closeProcessModal()">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    {# Corps #}
+    <div class="pm-body" id="processModalBody">
+      <div class="pm-loading">
+        <i class="fa-solid fa-circle-notch fa-spin fa-2x"></i>
+        <span>{{ 'common.loading'|trans }}</span>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block javascripts %}
+<script>
+  window.DASHBOARD_I18N = {
+    row: {{ 'show.js.row'|trans|json_encode|raw }},
+    rows: {{ 'show.js.rows'|trans|json_encode|raw }},
+    exportPdfUnavailable: {{ 'show.js.export_pdf_unavailable'|trans|json_encode|raw }},
+    exportPngUnavailable: {{ 'show.js.export_png_unavailable'|trans|json_encode|raw }}
+  };
+  window.MODAL_I18N = {
+    loading: {{ 'common.loading'|trans|json_encode|raw }},
+    loadError: {{ 'show.js.load_error'|trans|json_encode|raw }},
+    costCenter: {{ 'show.js.cost_center'|trans|json_encode|raw }},
+    pphComparison: {{ 'show.js.pph_comparison'|trans|json_encode|raw }},
+    operationsDetail: {{ 'show.js.operations_detail'|trans|json_encode|raw }},
+    lines: {{ 'show.js.lines'|trans|json_encode|raw }},
+    operation: {{ 'show.js.operation'|trans|json_encode|raw }}
+  };
+</script>
+<script src="{{ asset('js/dashboard.js') }}"></script>
+<script>
+  var PROCESS_API_BASE = '{{ path('app_dashboard', {id: session.id}) }}';
+  var modalChart = null;
+
+  function confirmDeleteDash() {
+    if (confirm({{ 'show.js.confirm_delete'|trans|json_encode|raw }})) {
+      document.getElementById('deleteForm').submit();
+    }
+  }
+
+  /* ── Ouvre le modal ── */
+  function openProcessModal(hall, index) {
+    var overlay = document.getElementById('processModal');
+    var body    = document.getElementById('processModalBody');
+    overlay.removeAttribute('hidden');
+    document.body.style.overflow = 'hidden';
+
+    body.innerHTML =
+      '<div class="pm-loading">' +
+      '<i class="fa-solid fa-circle-notch fa-spin fa-2x"></i>' +
+      '<span>' + MODAL_I18N.loading + '</span></div>';
+
+    fetch(PROCESS_API_BASE + '/process/' + hall + '/' + index)
+      .then(function(r){ return r.json(); })
+      .then(function(d){ buildModal(d); })
+      .catch(function(){
+        body.innerHTML = '<div class="pm-err"><i class="fa-solid fa-circle-exclamation"></i> ' + MODAL_I18N.loadError + '</div>';
+      });
+  }
+
+  /* ── Construit le contenu du modal ── */
+  function buildModal(d) {
+    var p    = d.process;
+    var rows = d.sheetRows || [];
+    var subs = rows.filter(function(r){ return !r.is_main; });
+
+    // PPH color
+    var pphClass = p.a_pph >= 500 ? 'pph-high' : (p.a_pph >= 100 ? 'pph-mid' : 'pph-low');
+    var pphColor = p.a_pph >= 500 ? '#2E7D32' : (p.a_pph >= 100 ? '#D0021B' : '#E65100');
+
+    // Header subtitle
+    document.getElementById('modalProcessName').textContent = p.process;
+    document.getElementById('modalSubtitle').innerHTML =
+      '<span style="opacity:.75">' + (d.hallLabel || '') + '</span>' +
+      ' &nbsp;·&nbsp; <span style="color:#FFCDD2">' + MODAL_I18N.costCenter + ': ' + p.costcenter + '</span>';
+
+    var html = '';
+
+    /* ── 4 grandes métriques ── */
+    html += '<div class="pm-metrics">';
+    html += pmMetric('fa-chart-line', 'A_PPH', p.a_pph + '<small> pcs/h</small>', pphColor, 'big');
+    html += pmMetric('fa-clock', 'A_Cycle Time', p.cycle_time + '<small> s</small>', '#6C3FA0', 'big');
+    html += pmMetric('fa-industry', 'N of Machines', p.machines || '—', '#1565C0', 'big');
+    html += pmMetric('fa-box', 'Qty of Parts', p.qty > 0 ? p.qty : '—', '#37474F', 'big');
+    html += '</div>';
+
+    /* ── Formule mise en avant ── */
+    html += '<div class="pm-formula">';
+    html += '<div class="pm-formula-left">';
+    html += '<i class="fa-solid fa-calculator"></i>';
+    html += '<span>A_PPH = 3600 ÷ <strong>' + p.cycle_time + '</strong></span>';
+    html += '</div>';
+    html += '<div class="pm-formula-result">';
+    html += '<span class="pm-formula-eq">= </span>';
+    html += '<span class="pm-pph-big ' + pphClass + '">' + p.a_pph + '</span>';
+    html += '<small> pcs/h</small>';
+    html += '</div>';
+    html += '</div>';
+
+    /* ── Graphique comparatif (Hall 1 : tous les process) ── */
+    var mainRows = rows.filter(function(r){ return r.is_main; });
+    if (mainRows.length > 1) {
+      html += '<div class="pm-section">';
+      html += '<div class="pm-section-title"><i class="fa-solid fa-chart-bar"></i> ' + MODAL_I18N.pphComparison + ' — ' + (d.hallLabel || 'Hall') + '</div>';
+      html += '<div class="pm-chart-box"><canvas id="pmChart" height="220"></canvas></div>';
+      html += '</div>';
+    }
+
+    /* ── Tableau sous-opérations (Hall 2) ── */
+    if (subs.length > 0) {
+      html += '<div class="pm-section">';
+      html += '<div class="pm-section-title"><i class="fa-solid fa-list-ul"></i> ' + MODAL_I18N.operationsDetail + ' (' + subs.length + ' ' + MODAL_I18N.lines + ')</div>';
+      html += '<div class="pm-sub-table-wrap"><table class="pm-sub-table">';
+      html += '<thead><tr>';
+      html += '<th>#</th><th>' + MODAL_I18N.operation + '</th>';
+      html += '<th class="tc">Machines</th><th class="tc">Qty</th>';
+      html += '<th class="tc">Cycle time (s)</th><th class="tc">A_PPH</th>';
+      html += '</tr></thead><tbody>';
+      subs.forEach(function(r, i) {
+        var cls = r.a_pph >= 500 ? 'pph-high' : (r.a_pph >= 100 ? 'pph-mid' : 'pph-low');
+        html += '<tr>';
+        html += '<td class="tc sub-idx">' + (i+1) + '</td>';
+        html += '<td class="sub-name">' + r.process + '</td>';
+        html += '<td class="tc">' + (r.machines > 0 ? r.machines : '—') + '</td>';
+        html += '<td class="tc">' + (r.qty > 0 ? r.qty : '—') + '</td>';
+        html += '<td class="tc"><strong>' + r.cycle_time + '</strong></td>';
+        html += '<td class="tc"><span class="pph-badge ' + cls + '">' + r.a_pph + '</span></td>';
+        html += '</tr>';
+      });
+      html += '</tbody></table></div></div>';
+    }
+
+    document.getElementById('processModalBody').innerHTML = html;
+
+    /* ── Render chart ── */
+    if (mainRows.length > 1) {
+      var ctx = document.getElementById('pmChart');
+      if (ctx) {
+        if (modalChart) { modalChart.destroy(); modalChart = null; }
+        var labels  = mainRows.map(function(r){ var s = r.process; return s.length > 18 ? s.substr(0,16)+'…' : s; });
+        var pphs    = mainRows.map(function(r){ return r.a_pph; });
+        var maxPph  = Math.max.apply(null, pphs);
+        var colors  = mainRows.map(function(r){
+          if (r.index === p.index) return '#D0021B';        // sélectionné = rouge LEAR
+          return r.a_pph >= maxPph * 0.7 ? '#43A047' :
+                 r.a_pph >= maxPph * 0.4 ? '#1565C0' : '#90A4AE';
+        });
+        modalChart = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: labels,
+            datasets: [{
+              label: 'A_PPH (pcs/h)',
+              data: pphs,
+              backgroundColor: colors,
+              borderRadius: 5,
+              borderSkipped: false,
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: function(ctx){ return ' ' + ctx.raw + ' pcs/h'; }
+                }
+              }
+            },
+            scales: {
+              x: { grid: { display: false }, ticks: { color: '#6B7280', font: { size: 10 } } },
+              y: { grid: { color: 'rgba(0,0,0,.06)' }, ticks: { color: '#6B7280', font: { size: 11 } } }
+            }
+          }
+        });
+      }
+    }
+  }
+
+  function pmMetric(icon, label, value, color, size) {
+    return '<div class="pm-metric" style="border-top:3px solid ' + color + '">' +
+      '<div class="pm-metric-icon" style="color:' + color + '"><i class="fa-solid ' + icon + '"></i></div>' +
+      '<div class="pm-metric-value" style="color:' + color + '">' + value + '</div>' +
+      '<div class="pm-metric-label">' + label + '</div>' +
+      '</div>';
+  }
+
+  /* ── Ferme le modal ── */
+  function closeProcessModal() {
+    document.getElementById('processModal').setAttribute('hidden', '');
+    document.body.style.overflow = '';
+    if (modalChart) { modalChart.destroy(); modalChart = null; }
+  }
+
+  document.getElementById('processModal')?.addEventListener('click', function(e) {
+    if (e.target === this) closeProcessModal();
+  });
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') closeProcessModal();
+  });
+</script>
+{% endblock %}
+

@@ -1,0 +1,420 @@
+nav:
+  home: Home
+  import: Import
+  dashboards: Dashboards
+  capacity_planning: Capacity Planning
+  revenue: Chiffre d'affaire
+  dark_mode: Dark mode
+
+mobile:
+  scan_qr: Scanner pour ouvrir sur votre téléphone
+  scan_qr_sub: Ouvre ce même dashboard sur votre téléphone (même réseau WiFi)
+
+chat:
+  title: Assistant LEAR
+  subtitle: Posez une question sur vos données
+  welcome: "Bonjour ! Je peux répondre à des questions sur Capacity Planning et Revenue. Essayez par exemple : \"quels process dépassent la capacité ?\""
+  placeholder: Posez votre question…
+  go_to_page: Aller à cette page
+  reply:
+    no_question: Posez-moi une question sur la production ou le chiffre d'affaire.
+    capacity_not_imported: Les données Capacity Planning ne sont pas encore importées, je ne peux pas répondre à ça pour l'instant.
+    no_overload: "Bonne nouvelle : aucun process ne dépasse sa capacité en ce moment."
+    overloaded_count: "%count% process dépassent la capacité :"
+    hall1_stats: Voici les courbes de charge Hall 1 (heures nécessaires vs capacité, par semaine et par mois).
+    revenue_not_imported: Les données de prix ne sont pas encore importées, je ne peux pas calculer le chiffre d'affaire pour l'instant.
+    total_revenue: "Le chiffre d'affaire total est de %ca% €, sur %projects% projets."
+    total_margin: "Marge totale : %profit% €."
+    total_pieces: "L'usine traite un total de %pieces% pièces, pour %hours% heures de fabrication."
+    help_intro: "Je peux répondre à des questions sur Capacity Planning et Revenue. Exemples :"
+    help_ex1: quels process dépassent la capacité ?
+    help_ex2: voir les stats hall1
+    help_ex3: chiffre d'affaire total
+    help_ex4: combien de pièces au total ?
+    help_ex5: quels articles passent par le process FAWL ?
+    unknown: "Je n'ai pas compris. Essayez par exemple : \"quels process dépassent la capacité\" ou \"voir les stats hall1\"."
+    connection_error: Erreur de connexion, réessayez.
+    process_not_found: "Je n'ai pas reconnu de quel process il s'agit. Essayez par exemple : \"articles du process FAWL\" ou \"articles du process Sewing\"."
+    process_no_articles: "Aucun article trouvé pour le process %process%."
+    process_articles_intro: "%process% : %count% articles, %total% employés cumulés sur ces opérations."
+    process_articles_more: "… et %more% autres articles."
+    employees_word: employés
+
+home:
+  title: Accueil
+  new_analysis: Nouvelle analyse
+  welcome: Bienvenue sur le Dashboard de Production LEAR
+  welcome_sub: Importez des fichiers Excel pour générer votre dashboard interactif avec KPI, graphiques et analyses
+  cta_title: Démarrer une nouvelle analyse
+  cta_sub: Importez des fichiers Excel (.xlsx, .xls) pour générer un dashboard interactif avec KPI, graphiques et analyses de production
+  import_files: Importer des fichiers
+  recent_analyses: Analyses récentes
+  no_analysis: Aucune analyse pour le moment. Commencez par importer vos fichiers Excel !
+  rows: "%count% lignes"
+  status:
+    done: Terminé
+    error: Erreur
+    pending: En attente
+    processing: En cours
+
+common:
+  import: Import
+  import_now: Importer maintenant
+  no_data: Aucune donnée disponible
+  no_data_short: Aucune donnée
+  rows: lignes
+  articles: articles
+  not_imported: Non importé
+  total: TOTAL
+  back: Retour
+  view: Voir
+  delete: Supprimer
+  cancel: Annuler
+  loading: Chargement…
+  search: Rechercher
+
+show_local:
+  offline_mode: Mode hors-ligne
+  offline_desc: Cette analyse est chargée depuis le fichier local (la base de données n'est pas connectée).
+
+show:
+  title: Dashboard Production
+  export_pdf: Export PDF
+  export_csv: Export CSV
+  table_title: Récapitulatif Production — SAP Input
+  rows_count: "%count% lignes"
+  processes_count: "%count% processus"
+  search_placeholder: Rechercher process ou cost center…
+  click_for_detail: Cliquer pour voir le détail
+  totals_averages: TOTAUX / MOYENNES
+  js:
+    row: ligne
+    rows: lignes
+    export_pdf_unavailable: Export PDF non disponible (bibliothèque non chargée).
+    export_png_unavailable: Export PNG non disponible (bibliothèque non chargée).
+    confirm_delete: Supprimer cette analyse ? Cette action est irréversible.
+    load_error: Erreur de chargement.
+    cost_center: Cost center
+    pph_comparison: Comparaison A_PPH
+    operations_detail: Détail des opérations
+    lines: lignes
+    operation: Opération
+
+list:
+  title: Historique
+  page_title: Historique des analyses
+  delete_all: Tout supprimer
+  saved_count: "%count% analyse(s) enregistrée(s)"
+  offline: Hors-ligne
+  processes_count: "%count% processus"
+  no_saved: Aucune analyse enregistrée.
+  import_file: Importer un fichier
+  confirm_delete_title: Confirmer la suppression
+  confirm_delete_msg: Voulez-vous supprimer cette analyse ?
+  js:
+    delete_one: "Supprimer l'analyse #"
+    delete_one_msg: Cette action est irréversible. Continuer ?
+    delete_all_title: Supprimer toutes les analyses
+    delete_all_msg: Toutes les analyses seront supprimées définitivement. Continuer ?
+
+mapping:
+  title: Correspondance colonnes
+  page_title: Sélectionner les colonnes
+  heading: Correspondance des colonnes
+  sub: "La colonne <strong>A_Cycle time</strong> n'a pas été détectée automatiquement dans <strong>%file%</strong>. Sélectionnez manuellement vos colonnes."
+  optional: optionnel
+  ignore: Ignorer
+  process_sub: Nom du processus
+  costcenter_sub: Centre de coût
+  machines_sub: Nombre de machines
+  qty_sub: Quantité de pièces
+  cycletime_sub: Obligatoire — valeurs numériques en secondes
+  select_cycletime: Sélectionner la colonne Cycle Time
+  reminder: "Rappel :"
+  auto_calculated: calculé automatiquement
+  columns_count: "<strong>%count% colonnes</strong> dans votre fichier :"
+
+import:
+  title: Importer
+  page_title: Analyse Production
+  heading: Importer votre fichier Excel Production
+  sub: Importez un fichier contenant les colonnes <strong>Process</strong>, <strong>Cost center</strong>, <strong>N of machines</strong>, <strong>Qty of parts</strong>, <strong>A_Cycle time</strong>
+  card_title: Fichier Excel Production
+  card_sub: Glissez votre fichier ici ou cliquez pour parcourir
+  browse: Parcourir
+  calculate: Calculer A_PPH
+  step_read: Lecture Excel
+  step_save: Sauvegarde
+  step_calc: Calcul PPH
+  step_dashboard: Dashboard
+  processing: Traitement en cours...
+  format:
+    title: Format du fichier attendu
+    formula_label: "Formule calculée automatiquement :"
+    formula_example: "Exemple : Cycle time = 37.4 s → A_PPH = 3600 / 37.4 = <strong>96 pcs/h</strong>"
+    other_cols_ignored: A_PPH = 3600 / A_Cycle_time — Les autres colonnes de votre fichier sont ignorées
+    auto_detect: Détection automatique
+    auto_detect_sub: Les colonnes sont détectées automatiquement
+    ignored_cols: Colonnes ignorées
+    ignored_cols_sub: Seules les 5 colonnes utiles sont traitées
+    accepted_formats: Formats acceptés
+    mb: Mo
+    calc_pph: Calcul A_PPH
+    calc_pph_formula: 3600 ÷ Cycle time = pièces / heure
+  js:
+    select_file: Veuillez sélectionner un fichier Excel.
+    analyzing: Analyse en cours...
+    bad_format: "Format .%ext% non supporté. Utilisez .xlsx, .xls ou .csv"
+    too_large: Fichier trop volumineux (max 10 Mo)
+
+capacity:
+  empty:
+    instructions: Veuillez d'abord importer le fichier ROUTING (feuille PPH) et le fichier EDI.
+  import:
+    title: Import Capacity
+    view_dashboard: Voir le Dashboard
+    clear_edi: Vider la table EDI
+    heading: Importer les fichiers LEAR
+    sub: Importez le fichier <strong>ROUTING</strong>, le fichier <strong>EDI</strong> et le fichier <strong>Summary</strong> (nombre de machines)
+    rows_in_db: lignes en base
+    edi_table: Table EDI
+    edi_summary: "%articles% articles × %weeks% semaines"
+    edi_legacy: "%count% lignes (ancien format)"
+    drop_here: Déposez le fichier ici
+    choose_routing: Choisir le fichier ROUTING…
+    choose_edi: Choisir le fichier EDI…
+    choose_summary: Choisir le fichier Summary…
+    choose_file_prefix: Choisir
+    change_file: Changer…
+    routing_file: Fichier ROUTING
+    routing_file_sub: Feuille PPH — PPH par matériau
+    edi_file: Fichier EDI
+    edi_file_sub: Demandes client hebdomadaires
+    summary_file: Fichier Summary
+    summary_file_sub: Nombre de machines par process
+    select_one: Sélectionnez au moins un fichier pour activer l'import
+    selected: sélectionné(s)
+    launch: Lancer l'import et calculer
+    note: Vous pouvez importer les fichiers simultanément ou séparément. Les données existantes ne seront remplacées que pour le fichier importé.
+    confirm_clear_edi: "⚠️ Vider la table EDI ?\n\nToutes les données EDI seront supprimées.\nCette action est irréversible."
+
+cap:
+  export_matrix: Exporter Matrice
+  export_matrix_title: Exporter la matrice usine en CSV
+  export_pdf_title: Exporter en PDF
+  confirm_reimport: "La réimportation va effacer les données actuelles.\nContinuer ?"
+  reimport: Réimporter
+  header_subtitle: Matrice de charge et capacité usine — Pièces & Heures
+  weeks_count: "%count% semaines"
+  hours_formula: "Heures = Σ (Qté ÷ PPH)"
+  kpi:
+    articles_edi: Articles (EDI)
+    weeks: Semaines
+    analyzed: analysées
+    processes: Process
+    production_lines: lignes de production
+    total_parts: Total Pièces (usine)
+    total_volume: volume total
+    total_hours: Total Heures (usine)
+    h_manufacturing: h de fabrication
+    overloads: Dépassements
+    overloaded_processes: process en surcharge
+  tabs:
+    detail: Détail par Process & Machines
+    charts: Courbes Hall 1
+    simulation: Simulation What-If
+    new: NOUVEAU
+  matrix:
+    title: Matrice de charge et volume usine
+    mode_mixed_title: Afficher Pièces et Heures
+    mode_mixed: Vue mixte (Pièces & Heures)
+    mode_hours_title: Afficher Heures et Capacité uniquement
+    mode_hours: Heures (Charge)
+    mode_pieces_title: Afficher Pièces uniquement
+    mode_pieces: Pièces (Quantité)
+    search_process: Rechercher un process…
+    all_statuses: Tous statuts
+    within_capacity: Dans la capacité
+    overloads_only: Dépassements uniquement
+    download_csv_title: Télécharger la matrice en CSV
+    process: Process
+    mach: Mach.
+    cap_week: Cap./semaine
+    parts_qty: PIÈCES (Quantité)
+    hours_load: HEURES (Charge)
+    status: Statut
+    total_pcs: TOTAL PCS
+    total_hours: TOTAL HEURES
+    parts: pièces
+    weeks_overloaded: "%count% semaine(s) en dépassement"
+    overl: dép.
+    total_plant: TOTAL USINE
+    plant: USINE
+  detail:
+    plant_processes: "Process Usine (%count%)"
+    filter: Filtrer
+    select_process: Sélectionner un process
+    overload: Dépassement
+    export_csv: Exporter CSV
+    target_rate: "Taux cible"
+    click_process: Cliquez sur un process pour voir ses semaines
+    weekly_load_vs_capacity: Taux de charge hebdomadaire vs Capacité
+    employees_needed_chart: Employés nécessaires vs actuels (selon taux cible)
+    current_employees: Effectif actuel
+    reset_staffing: Réinitialiser
+    edit_staffing_per_week: Modifier l'effectif par semaine
+    emp_per_machine_short: emp./machine
+    emp_per_machine_title: "Employés nécessaires par machine, pondéré par la charge réelle EDI (pas une hypothèse fixe à 1)"
+  charts:
+    view_by_week: "Vue par semaine (Total usine) : Pièces & Heures"
+    parts_left_axis: Pièces (axe gauche)
+    hours_right_axis: Heures (axe droit)
+    view_by_process: "Vue par process (Total) : Heures & Volumes"
+    process_count: "%count% Process"
+  sim:
+    title: Simulation What-If — Ajustement des Machines
+    subtitle: Ajustez le nombre de machines par process et visualisez l'impact en temps réel
+    reset: Réinitialiser
+    calculate_impact: Calculer l'impact
+    total_machines: Machines totales
+    total_capacity: Capacité totale (h/sem)
+    processes_in_capacity: Process dans capacité
+    remaining_overloads: Dépassements restants
+    avg_load_rate: Taux de charge moyen
+    machines: Machines
+    capacity: Capacité
+    week_abbr: sem
+    results: Résultats de la simulation
+  nomatch:
+    title: "Matériaux introuvables dans ROUTING (liste de contrôle) :"
+    count: "%count% article(s)"
+    view_detail: Voir le détail
+    desc: Ces articles présents dans l'EDI n'ont pas de gamme de fabrication correspondante dans le fichier ROUTING (PPH). Leurs pièces et heures ne sont pas comptabilisées dans la matrice.
+    week: Semaine
+    qty_parts: Quantité (pièces)
+    status: Statut
+    not_routed: Non routé
+  hall1:
+    title: Courbes de charge Hall 1
+    subtitle: "Heures nécessaires vs Capacité disponible — %count% semaines analysées"
+    definition: "Hall 1 = %count% process SHB-*"
+    target_rate: Taux d'utilisation cible
+    effective_capacity: "Capacité effective = Capacité max × <strong style=\"color:#D0021B\">90%</strong> — Points <span style=\"color:#D0021B;font-weight:700\">●</span> rouges = dépassement"
+    load_rate_weekly: Taux de charge Hall 1 — Par semaine
+    employees_needed: Employés nécessaires vs actuels Hall 1 (usine complète)
+    required_hours: Heures nécessaires
+    target_capacity: Capacité cible
+    max_capacity: Capacité max
+    load_monthly: Charge Hall 1 — Par mois (agrégation mensuelle)
+    hours: Heures
+    parts_volume: Volume de pièces Hall 1 — Par semaine
+    parts_volume_legend: "(vert = dans capacité cible | rouge = dépassement)"
+  editmach:
+    title: Modifier le nombre de machines
+    label: Nombre de machines affectées à ce process
+    capacity: Capacité
+    save: Enregistrer
+
+revenue:
+  empty:
+    title: Données incomplètes
+    instructions: Le chiffre d'affaire nécessite le fichier de <strong>Prix</strong> et le fichier <strong>EDI</strong> (importé depuis Capacity Planning).
+    price: Prix
+    import_prices: Importer les prix
+    import_edi: Importer l'EDI
+  import:
+    title: Import Prix
+    view_table: Voir le tableau
+    heading: Import du fichier de Prix
+    sub: Importez le fichier Excel des prix par article (colonnes <strong>Material</strong> et <strong>Amount</strong>)
+    table_label: Table prix_par_piece
+    articles_in_db: articles en base
+    price_file: Fichier de Prix
+    price_file_sub: Export prix par article
+    cost_table_label: Table cout
+    cost_file: Fichier de Coût
+    cost_file_sub: Export coût par article (colonnes Material et Costing result, pour 1000 pièces)
+    drop_here: Déposez le fichier ici
+    choose_file: Choisir le fichier…
+    change_file: Changer…
+    select_to_activate: Sélectionnez un fichier pour activer l'import
+    bad_format: Format .xlsx ou .xls requis
+    file_selected: Fichier sélectionné
+    importing: Import en cours…
+    replace_note: Les données existantes de la table correspondante (prix_par_piece et/ou cout) seront remplacées.
+  dashboard:
+    heading: Chiffre d'affaire de l'usine
+    sub: Quantité EDI totale (13 semaines) × Prix par pièce, article par article
+  kpi:
+    articles_edi: Articles EDI
+    references: références
+    total_pieces: Pièces totales
+    weeks_count: "%count% semaines"
+    total_plant: total usine
+    see_anomalies: voir Anomalies
+    no_price_found: Sans prix trouvé
+    multiple_prices: Prix multiples
+    total_profit: Marge totale
+    based_on_costed: "basé sur %count% articles avec coût"
+  tabs:
+    overview: Vue d'ensemble
+    weekly: Par semaine
+    project: Par projet
+    article: Par article
+    profit: Gain & Perte
+    anomalies: Anomalies
+  overview:
+    insight: Les <strong>5 premiers projets</strong> représentent <strong>%share% %</strong> du chiffre d'affaire total (%sum% € sur %total% €).
+    top5_projects: Top 5 projets
+    top5_articles: Top 5 articles
+    weeks_count: "%count% semaines"
+    weeks_sub: Période couverte par le fichier EDI
+    projects_count: "%count% projets"
+    projects_sub: Clients / programmes actifs
+    priced_count: "%count% articles avec prix"
+    priced_sub: Comptés dans le chiffre d'affaire
+  chart:
+    qty_axis: Quantité (axe gauche)
+    revenue_axis: CA € (axe droit)
+    qty: Quantité
+    revenue_eur: Chiffre d'affaire (€)
+    tooltip_qty: Quantité
+    tooltip_revenue: CA
+  weekly:
+    chart_title: Évolution du chiffre d'affaire
+    search: Rechercher une semaine…
+    week: Semaine
+    no_match: Aucune semaine ne correspond à votre recherche.
+  project:
+    chart_title: Chiffre d'affaire par projet (Top 10 + Autres)
+    count: "%count% projets, triés par chiffre d'affaire décroissant"
+    search: Rechercher un projet…
+    project: Projet
+    articles: Articles
+    no_match: Aucun projet ne correspond à votre recherche.
+    other_projects: Autres projets
+  article:
+    count: "%count% articles avec prix trouvé, triés par chiffre d'affaire décroissant"
+    search: Rechercher un article (Material)…
+    total_qty: Quantité totale
+    unit_price: Prix / pièce
+    unit_cost: Coût / pièce
+    no_match: Aucun article ne correspond à votre recherche.
+  profit:
+    chart_title: Gain / Perte par projet
+    profit: Gain
+    loss: Perte
+    cost: Coût
+    margin: Marge
+    tooltip_profit: Gain
+    tooltip_loss: Perte
+    coverage: "Marge calculée pour %costed% des %total% articles avec prix (les autres n'ont pas de coût importé)."
+    no_cost_data: Aucune donnée de coût importée pour l'instant. Importez le fichier de Coût pour voir le gain et la perte par projet.
+    import_cost: Importer le fichier de Coût
+  anomalies:
+    no_price_title: Articles sans prix trouvé
+    no_price_sub: "%count% articles EDI n'ont pas de correspondance dans la table des prix — non inclus dans le chiffre d'affaire"
+    total_qty_13w: Quantité totale (13 semaines)
+    multi_price_title: Articles à prix multiples (anomalie)
+    multi_price_sub: "%count% articles ont plusieurs prix différents dans le fichier de prix — non inclus dans le chiffre d'affaire tant que l'ambiguïté n'est pas résolue"
+    prices_found: Prix trouvés

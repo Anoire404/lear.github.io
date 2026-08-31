@@ -1,0 +1,742 @@
+{% extends 'base.html.twig' %}
+{% block title %}{{ 'nav.revenue'|trans }} — LEAR{% endblock %}
+{% block page_title %}{{ 'nav.revenue'|trans }}{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{{ path('revenue_import') }}" class="btn-topbar">
+    <i class="fa-solid fa-file-import"></i> {{ 'common.import'|trans }}
+  </a>
+{% endblock %}
+
+{% block content %}
+
+<div class="section-header">
+  <h2><i class="fa-solid fa-euro-sign"></i> {{ 'revenue.dashboard.heading'|trans }}</h2>
+  <p>{{ 'revenue.dashboard.sub'|trans }}</p>
+</div>
+
+{# ── KPI ── #}
+<div class="kpi-grid" style="margin-bottom:1.5rem">
+  <div class="kpi-card kpi-card-navy">
+    <div class="kpi-icon"><i class="fa-solid fa-boxes-stacked"></i></div>
+    <div class="kpi-value">{{ nb_articles|lnum }}</div>
+    <div class="kpi-label">{{ 'revenue.kpi.articles_edi'|trans }}</div><div class="kpi-unit">{{ 'revenue.kpi.references'|trans }}</div>
+  </div>
+
+  <div class="kpi-card kpi-card-info">
+    <div class="kpi-icon"><i class="fa-solid fa-cubes"></i></div>
+    <div class="kpi-value">{{ grand_total_qty|lnum }}</div>
+    <div class="kpi-label">{{ 'revenue.kpi.total_pieces'|trans }}</div><div class="kpi-unit">{{ 'revenue.kpi.weeks_count'|trans({'%count%': weekly|length}) }}</div>
+  </div>
+
+  <div class="kpi-card kpi-card-success">
+    <div class="kpi-icon"><i class="fa-solid fa-sack-dollar"></i></div>
+    <div class="kpi-value">{{ grand_total_revenue|lnum }} €</div>
+    <div class="kpi-label">{{ 'nav.revenue'|trans }}</div><div class="kpi-unit">{{ 'revenue.kpi.total_plant'|trans }}</div>
+  </div>
+
+  {% if nb_costed > 0 %}
+  <div class="kpi-card {{ grand_total_profit >= 0 ? 'kpi-card-success' : 'kpi-card-danger' }}">
+    <div class="kpi-icon"><i class="fa-solid fa-{{ grand_total_profit >= 0 ? 'arrow-trend-up' : 'arrow-trend-down' }}"></i></div>
+    <div class="kpi-value">{{ grand_total_profit|lnum }} €</div>
+    <div class="kpi-label">{{ 'revenue.kpi.total_profit'|trans }}</div>
+    <div class="kpi-unit">{{ 'revenue.kpi.based_on_costed'|trans({'%count%': nb_costed}) }}</div>
+  </div>
+  {% endif %}
+
+  <div class="kpi-card kpi-card-warning{{ nb_no_price > 0 ? ' kpi-card-clickable' }}"
+       {% if nb_no_price > 0 %}onclick="showTab('anomalies')" title="{{ 'revenue.kpi.see_anomalies'|trans }}"{% endif %}>
+    <div class="kpi-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+    <div class="kpi-value">{{ nb_no_price|lnum }}</div>
+    <div class="kpi-label">{{ 'revenue.kpi.no_price_found'|trans }}</div>
+    <div class="kpi-unit">{% if nb_no_price > 0 %}{{ 'revenue.kpi.see_anomalies'|trans }}{% else %}—{% endif %}</div>
+  </div>
+
+  <div class="kpi-card kpi-card-danger{{ nb_multi_price > 0 ? ' kpi-card-clickable' }}"
+       {% if nb_multi_price > 0 %}onclick="showTab('anomalies')" title="{{ 'revenue.kpi.see_anomalies'|trans }}"{% endif %}>
+    <div class="kpi-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+    <div class="kpi-value">{{ nb_multi_price|lnum }}</div>
+    <div class="kpi-label">{{ 'revenue.kpi.multiple_prices'|trans }}</div>
+    <div class="kpi-unit">{% if nb_multi_price > 0 %}{{ 'revenue.kpi.see_anomalies'|trans }}{% else %}—{% endif %}</div>
+  </div>
+</div>
+
+{# ── Onglets ── #}
+<div class="tabs-bar">
+  <button type="button" class="tab-btn active" data-tab="overview" onclick="showTab('overview')">
+    <i class="fa-solid fa-chart-simple"></i> {{ 'revenue.tabs.overview'|trans }}
+  </button>
+  <button type="button" class="tab-btn" data-tab="weekly" onclick="showTab('weekly')">
+    <i class="fa-solid fa-calendar-week"></i> {{ 'revenue.tabs.weekly'|trans }}
+  </button>
+  <button type="button" class="tab-btn" data-tab="project" onclick="showTab('project')">
+    <i class="fa-solid fa-diagram-project"></i> {{ 'revenue.tabs.project'|trans }}
+  </button>
+  <button type="button" class="tab-btn" data-tab="article" onclick="showTab('article')">
+    <i class="fa-solid fa-boxes-stacked"></i> {{ 'revenue.tabs.article'|trans }}
+  </button>
+  <button type="button" class="tab-btn" data-tab="profit" onclick="showTab('profit')">
+    <i class="fa-solid fa-scale-balanced"></i> {{ 'revenue.tabs.profit'|trans }}
+  </button>
+  {% if nb_no_price > 0 or nb_multi_price > 0 %}
+    <button type="button" class="tab-btn tab-danger" data-tab="anomalies" onclick="showTab('anomalies')">
+      <i class="fa-solid fa-triangle-exclamation"></i> {{ 'revenue.tabs.anomalies'|trans }}
+      <span class="tab-badge">{{ nb_no_price + nb_multi_price }}</span>
+    </button>
+  {% endif %}
+</div>
+
+{# ══════════════════ Onglet : Vue d'ensemble ══════════════════ #}
+<div class="tab-panel active" id="tab-overview">
+
+  {% set top5ProjectSum = 0 %}
+  {% for p in byProject|slice(0, 5) %}{% set top5ProjectSum = top5ProjectSum + p.revenue %}{% endfor %}
+  {% set top5ProjectShare = grand_total_revenue > 0 ? (top5ProjectSum / grand_total_revenue * 100) : 0 %}
+
+  {% if byProject|length > 0 %}
+    <div class="overview-insight">
+      <i class="fa-solid fa-lightbulb"></i>
+      <div>{{ 'revenue.overview.insight'|trans({
+        '%share%': top5ProjectShare|lnum(1),
+        '%sum%': top5ProjectSum|lnum,
+        '%total%': grand_total_revenue|lnum,
+      })|raw }}</div>
+    </div>
+  {% endif %}
+
+  <div class="overview-grid">
+    <div class="chart-box">
+      <div class="chart-header">
+        <div class="chart-title"><i class="fa-solid fa-diagram-project" style="color:var(--lear-navy)"></i> {{ 'revenue.overview.top5_projects'|trans }}</div>
+      </div>
+      <div class="leaderboard" style="padding:1.25rem 1.4rem">
+        {% set maxProjectRevenue = byProject[0].revenue|default(0) %}
+        {% for p in byProject|slice(0, 5) %}
+          <div class="leaderboard-row">
+            <span class="leaderboard-rank">#{{ loop.index }}</span>
+            <div class="leaderboard-main">
+              <span class="leaderboard-label">{{ p.project }}</span>
+              <div class="leaderboard-bar-track">
+                <div class="leaderboard-bar-fill" style="width:{{ maxProjectRevenue > 0 ? (p.revenue / maxProjectRevenue * 100) : 0 }}%"></div>
+              </div>
+            </div>
+            <span class="leaderboard-value">{{ p.revenue|lnum }} €</span>
+          </div>
+        {% else %}
+          <p style="color:var(--text-secondary);font-size:.85rem">{{ 'common.no_data'|trans }}</p>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="chart-box">
+      <div class="chart-header">
+        <div class="chart-title"><i class="fa-solid fa-boxes-stacked" style="color:var(--lear-navy)"></i> {{ 'revenue.overview.top5_articles'|trans }}</div>
+      </div>
+      <div class="leaderboard" style="padding:1.25rem 1.4rem">
+        {% set maxArticleRevenue = lines[0].revenue|default(0) %}
+        {% for line in lines|slice(0, 5) %}
+          <div class="leaderboard-row">
+            <span class="leaderboard-rank">#{{ loop.index }}</span>
+            <div class="leaderboard-main">
+              <span class="leaderboard-label">{{ line.material }}</span>
+              <div class="leaderboard-bar-track">
+                <div class="leaderboard-bar-fill" style="width:{{ maxArticleRevenue > 0 ? (line.revenue / maxArticleRevenue * 100) : 0 }}%"></div>
+              </div>
+            </div>
+            <span class="leaderboard-value">{{ line.revenue|lnum }} €</span>
+          </div>
+        {% else %}
+          <p style="color:var(--text-secondary);font-size:.85rem">{{ 'common.no_data'|trans }}</p>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="cap-status-bar">
+    <div class="cap-status-item">
+      <i class="fa-solid fa-calendar-week" style="color:var(--info)"></i>
+      <div><strong>{{ 'revenue.overview.weeks_count'|trans({'%count%': weekly|length}) }}</strong><span>{{ 'revenue.overview.weeks_sub'|trans }}</span></div>
+    </div>
+    <div class="cap-status-item">
+      <i class="fa-solid fa-diagram-project" style="color:var(--lear-navy)"></i>
+      <div><strong>{{ 'revenue.overview.projects_count'|trans({'%count%': nb_projects}) }}</strong><span>{{ 'revenue.overview.projects_sub'|trans }}</span></div>
+    </div>
+    <div class="cap-status-item">
+      <i class="fa-solid fa-circle-check" style="color:var(--success)"></i>
+      <div><strong>{{ 'revenue.overview.priced_count'|trans({'%count%': nb_priced}) }}</strong><span>{{ 'revenue.overview.priced_sub'|trans }}</span></div>
+    </div>
+  </div>
+</div>
+
+{# ══════════════════ Onglet : Par semaine ══════════════════ #}
+<div class="tab-panel" id="tab-weekly">
+  <div class="chart-box" style="margin-bottom:1.5rem">
+    <div class="chart-header">
+      <div class="chart-title">
+        <i class="fa-solid fa-chart-mixed" style="color:var(--info)"></i>
+        {{ 'revenue.weekly.chart_title'|trans }}
+      </div>
+      <div class="chart-legend-pills">
+        <span class="legend-pill pill-blue"><i class="fa-solid fa-square"></i> {{ 'revenue.chart.qty_axis'|trans }}</span>
+        <span class="legend-pill pill-red"><i class="fa-solid fa-chart-line"></i> {{ 'revenue.chart.revenue_axis'|trans }}</span>
+      </div>
+    </div>
+    <div class="chart-container" style="height:300px">
+      <canvas id="revenueWeeklyChart"></canvas>
+    </div>
+  </div>
+
+  <div class="table-search">
+    <i class="fa-solid fa-magnifying-glass"></i>
+    <input type="text" id="searchWeekly" placeholder="{{ 'revenue.weekly.search'|trans }}"
+           oninput="filterTableRows('searchWeekly','weeklyTableBody',[1],'weeklyNoMatch')">
+  </div>
+
+  <div class="sap-table-wrapper">
+    <table class="sap-table">
+      <thead>
+        <tr>
+          <th class="th-num">#</th>
+          <th>{{ 'revenue.weekly.week'|trans }}</th>
+          <th class="th-center">{{ 'revenue.chart.qty'|trans }}</th>
+          <th class="th-center">{{ 'nav.revenue'|trans }}</th>
+        </tr>
+      </thead>
+      <tbody id="weeklyTableBody">
+        {% for w in weekly %}
+          <tr class="sap-row {{ loop.index is odd ? 'row-odd' : 'row-even' }}">
+            <td class="td-num">{{ loop.index }}</td>
+            <td><span class="week-badge">S{{ w.week }}</span></td>
+            <td class="text-center"><span class="qty-pill">{{ w.qty|lnum }}</span></td>
+            <td class="text-center"><strong class="td-success">{{ w.revenue|lnum(2) }} €</strong></td>
+          </tr>
+        {% endfor %}
+        <tr id="weeklyNoMatch" style="display:none">
+          <td colspan="4" style="text-align:center;color:var(--text-secondary);padding:1.5rem">{{ 'revenue.weekly.no_match'|trans }}</td>
+        </tr>
+      </tbody>
+      <tfoot class="sap-footer">
+        <tr>
+          <td colspan="2"><strong>{{ 'common.total'|trans }}</strong></td>
+          <td class="text-center"><strong>{{ grand_total_qty|lnum }}</strong></td>
+          <td class="text-center"><strong>{{ grand_total_revenue|lnum(2) }} €</strong></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</div>
+
+<script type="application/json" id="weeklyDataJson">{{ weekly|json_encode|raw }}</script>
+
+{# ══════════════════ Onglet : Par projet ══════════════════ #}
+<div class="tab-panel" id="tab-project">
+  <div class="chart-box" style="margin-bottom:1.5rem">
+    <div class="chart-header">
+      <div class="chart-title">
+        <i class="fa-solid fa-diagram-project" style="color:var(--info)"></i>
+        {{ 'revenue.project.chart_title'|trans }}
+      </div>
+      <div class="chart-legend-pills">
+        <span class="legend-pill pill-blue"><i class="fa-solid fa-square"></i> {{ 'revenue.chart.qty_axis'|trans }}</span>
+        <span class="legend-pill pill-red"><i class="fa-solid fa-chart-line"></i> {{ 'revenue.chart.revenue_axis'|trans }}</span>
+      </div>
+    </div>
+    <div class="chart-container" style="height:300px">
+      <canvas id="revenueProjectChart"></canvas>
+    </div>
+  </div>
+
+  <div class="section-header">
+    <p style="margin:0">{{ 'revenue.project.count'|trans({'%count%': nb_projects}) }}</p>
+  </div>
+
+  <div class="table-search">
+    <i class="fa-solid fa-magnifying-glass"></i>
+    <input type="text" id="searchProject" placeholder="{{ 'revenue.project.search'|trans }}"
+           oninput="filterTableRows('searchProject','projectTableBody',[1],'projectNoMatch')">
+  </div>
+
+  <div class="sap-table-wrapper">
+    <table class="sap-table">
+      <thead>
+        <tr>
+          <th class="th-num">#</th>
+          <th>{{ 'revenue.project.project'|trans }}</th>
+          <th class="th-center">{{ 'revenue.project.articles'|trans }}</th>
+          <th class="th-center">{{ 'revenue.chart.qty'|trans }}</th>
+          <th class="th-center">{{ 'nav.revenue'|trans }}</th>
+        </tr>
+      </thead>
+      <tbody id="projectTableBody">
+        {% for p in byProject %}
+          <tr class="sap-row {{ loop.index is odd ? 'row-odd' : 'row-even' }}">
+            <td class="td-num">{{ loop.index }}</td>
+            <td>{{ p.project }}</td>
+            <td class="text-center">{{ p.nb_articles|lnum }}</td>
+            <td class="text-center"><span class="qty-pill">{{ p.qty|lnum }}</span></td>
+            <td class="text-center"><strong class="td-success">{{ p.revenue|lnum(2) }} €</strong></td>
+          </tr>
+        {% endfor %}
+        <tr id="projectNoMatch" style="display:none">
+          <td colspan="5" style="text-align:center;color:var(--text-secondary);padding:1.5rem">{{ 'revenue.project.no_match'|trans }}</td>
+        </tr>
+      </tbody>
+      <tfoot class="sap-footer">
+        <tr>
+          <td colspan="3"><strong>{{ 'common.total'|trans }}</strong></td>
+          <td class="text-center"><strong>{{ grand_total_qty|lnum }}</strong></td>
+          <td class="text-center"><strong>{{ grand_total_revenue|lnum(2) }} €</strong></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</div>
+
+<script type="application/json" id="projectDataJson">{{ byProject|json_encode|raw }}</script>
+
+{# ══════════════════ Onglet : Par article ══════════════════ #}
+<div class="tab-panel" id="tab-article">
+  <div class="section-header">
+    <p style="margin:0">{{ 'revenue.article.count'|trans({'%count%': nb_priced}) }}</p>
+  </div>
+
+  <div class="table-search">
+    <i class="fa-solid fa-magnifying-glass"></i>
+    <input type="text" id="searchArticle" placeholder="{{ 'revenue.article.search'|trans }}"
+           oninput="filterTableRows('searchArticle','articleTableBody',[1],'articleNoMatch')">
+  </div>
+
+  <div class="sap-table-wrapper">
+    <table class="sap-table">
+      <thead>
+        <tr>
+          <th class="th-num">#</th>
+          <th>Material</th>
+          <th class="th-center">{{ 'revenue.article.total_qty'|trans }}</th>
+          <th class="th-center">{{ 'revenue.article.unit_price'|trans }}</th>
+          <th class="th-center">{{ 'revenue.article.unit_cost'|trans }}</th>
+          <th class="th-center">{{ 'nav.revenue'|trans }}</th>
+          <th class="th-center">{{ 'revenue.profit.cost'|trans }}</th>
+          <th class="th-center">{{ 'revenue.profit.profit'|trans }}</th>
+        </tr>
+      </thead>
+      <tbody id="articleTableBody">
+        {% for line in lines %}
+          <tr class="sap-row {{ loop.index is odd ? 'row-odd' : 'row-even' }}">
+            <td class="td-num">{{ loop.index }}</td>
+            <td>{{ line.material }}</td>
+            <td class="text-center"><span class="qty-pill">{{ line.qty|lnum }}</span></td>
+            <td class="text-center">{{ line.price|lnum(2) }} €</td>
+            <td class="text-center">{{ line.cost_per_piece is not null ? (line.cost_per_piece|lnum(4) ~ ' €') : '—' }}</td>
+            <td class="text-center"><strong class="td-success">{{ line.revenue|lnum(2) }} €</strong></td>
+            <td class="text-center">{{ line.cost is not null ? (line.cost|lnum(2) ~ ' €') : '—' }}</td>
+            <td class="text-center">
+              {% if line.profit is not null %}
+                <strong class="{{ line.profit >= 0 ? 'td-success' : 'td-danger' }}">{{ line.profit|lnum(2) }} €</strong>
+              {% else %}—{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        <tr id="articleNoMatch" style="display:none">
+          <td colspan="8" style="text-align:center;color:var(--text-secondary);padding:1.5rem">{{ 'revenue.article.no_match'|trans }}</td>
+        </tr>
+      </tbody>
+      <tfoot class="sap-footer">
+        <tr>
+          <td colspan="2"><strong>{{ 'common.total'|trans }}</strong></td>
+          <td class="text-center"><strong>{{ grand_total_qty|lnum }}</strong></td>
+          <td></td>
+          <td></td>
+          <td class="text-center"><strong>{{ grand_total_revenue|lnum(2) }} €</strong></td>
+          <td class="text-center"><strong>{{ grand_total_cost|lnum(2) }} €</strong></td>
+          <td class="text-center"><strong class="{{ grand_total_profit >= 0 ? 'td-success' : 'td-danger' }}">{{ grand_total_profit|lnum(2) }} €</strong></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</div>
+
+{# ══════════════════ Onglet : Gain / Perte ══════════════════ #}
+<div class="tab-panel" id="tab-profit">
+  {% if nb_costed == 0 %}
+    <div class="empty-state" style="padding:3rem">
+      <i class="fa-solid fa-coins" style="font-size:2.5rem;color:var(--primary);opacity:.3;display:block;margin-bottom:.75rem"></i>
+      <p>{{ 'revenue.profit.no_cost_data'|trans }}</p>
+      <a href="{{ path('revenue_import') }}" class="btn-topbar" style="display:inline-flex;margin-top:1rem">
+        <i class="fa-solid fa-file-import"></i> {{ 'revenue.profit.import_cost'|trans }}
+      </a>
+    </div>
+  {% else %}
+    <div class="chart-box" style="margin-bottom:1.5rem">
+      <div class="chart-header">
+        <div class="chart-title">
+          <i class="fa-solid fa-scale-balanced" style="color:var(--info)"></i>
+          {{ 'revenue.profit.chart_title'|trans }}
+        </div>
+        <div class="chart-legend-pills">
+          <span class="legend-pill pill-green"><i class="fa-solid fa-square"></i> {{ 'revenue.profit.profit'|trans }}</span>
+          <span class="legend-pill pill-danger"><i class="fa-solid fa-square"></i> {{ 'revenue.profit.loss'|trans }}</span>
+        </div>
+      </div>
+      <div class="chart-container" style="height:320px">
+        <canvas id="revenueProfitChart"></canvas>
+      </div>
+    </div>
+
+    <div class="section-header">
+      <p style="margin:0">{{ 'revenue.profit.coverage'|trans({'%costed%': nb_costed, '%total%': nb_priced}) }}</p>
+    </div>
+
+    <div class="table-search">
+      <i class="fa-solid fa-magnifying-glass"></i>
+      <input type="text" id="searchProfit" placeholder="{{ 'revenue.project.search'|trans }}"
+             oninput="filterTableRows('searchProfit','profitTableBody',[1],'profitNoMatch')">
+    </div>
+
+    <div class="sap-table-wrapper">
+      <table class="sap-table">
+        <thead>
+          <tr>
+            <th class="th-num">#</th>
+            <th>{{ 'revenue.project.project'|trans }}</th>
+            <th class="th-center">{{ 'revenue.project.articles'|trans }}</th>
+            <th class="th-center">{{ 'revenue.chart.qty'|trans }}</th>
+            <th class="th-center">{{ 'nav.revenue'|trans }}</th>
+            <th class="th-center">{{ 'revenue.profit.cost'|trans }}</th>
+            <th class="th-center">{{ 'revenue.profit.profit'|trans }}</th>
+            <th class="th-center">{{ 'revenue.profit.margin'|trans }}</th>
+          </tr>
+        </thead>
+        <tbody id="profitTableBody">
+          {% for p in byProject %}
+            <tr class="sap-row {{ loop.index is odd ? 'row-odd' : 'row-even' }}">
+              <td class="td-num">{{ loop.index }}</td>
+              <td>{{ p.project }}</td>
+              <td class="text-center">{{ p.nb_articles|lnum }}</td>
+              <td class="text-center"><span class="qty-pill">{{ p.qty|lnum }}</span></td>
+              <td class="text-center"><strong class="td-success">{{ p.revenue|lnum(2) }} €</strong></td>
+              <td class="text-center">{{ p.cost|lnum(2) }} €</td>
+              <td class="text-center"><strong class="{{ p.profit >= 0 ? 'td-success' : 'td-danger' }}">{{ p.profit|lnum(2) }} €</strong></td>
+              <td class="text-center"><span class="taux-label {{ p.margin_pct >= 0 ? 'taux-ok' : 'taux-over' }}">{{ p.margin_pct|lnum(1) }}%</span></td>
+            </tr>
+          {% endfor %}
+          <tr id="profitNoMatch" style="display:none">
+            <td colspan="8" style="text-align:center;color:var(--text-secondary);padding:1.5rem">{{ 'revenue.project.no_match'|trans }}</td>
+          </tr>
+        </tbody>
+        <tfoot class="sap-footer">
+          <tr>
+            <td colspan="3"><strong>{{ 'common.total'|trans }}</strong></td>
+            <td class="text-center"><strong>{{ grand_total_qty|lnum }}</strong></td>
+            <td class="text-center"><strong>{{ grand_total_revenue|lnum(2) }} €</strong></td>
+            <td class="text-center"><strong>{{ grand_total_cost|lnum(2) }} €</strong></td>
+            <td class="text-center"><strong class="{{ grand_total_profit >= 0 ? 'td-success' : 'td-danger' }}">{{ grand_total_profit|lnum(2) }} €</strong></td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  {% endif %}
+</div>
+
+<script type="application/json" id="profitDataJson">{{ byProjectProfit|json_encode|raw }}</script>
+
+{# ══════════════════ Onglet : Anomalies ══════════════════ #}
+<div class="tab-panel" id="tab-anomalies">
+
+  {% if linesNoPrice|length > 0 %}
+    <div class="section-header">
+      <h2><i class="fa-solid fa-triangle-exclamation" style="color:var(--warning)"></i> {{ 'revenue.anomalies.no_price_title'|trans }}</h2>
+      <p>{{ 'revenue.anomalies.no_price_sub'|trans({'%count%': nb_no_price}) }}</p>
+    </div>
+    <div class="sap-table-wrapper" style="margin-bottom:2rem">
+      <table class="sap-table">
+        <thead>
+          <tr>
+            <th class="th-num">#</th>
+            <th>Material</th>
+            <th class="th-center">{{ 'revenue.anomalies.total_qty_13w'|trans }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for line in linesNoPrice %}
+            <tr class="sap-row {{ loop.index is odd ? 'row-odd' : 'row-even' }}">
+              <td class="td-num">{{ loop.index }}</td>
+              <td>{{ line.material }}</td>
+              <td class="text-center"><span class="qty-pill">{{ line.qty|lnum }}</span></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+
+  {% if linesMultiPrice|length > 0 %}
+    <div class="section-header">
+      <h2><i class="fa-solid fa-triangle-exclamation" style="color:var(--danger)"></i> {{ 'revenue.anomalies.multi_price_title'|trans }}</h2>
+      <p>{{ 'revenue.anomalies.multi_price_sub'|trans({'%count%': nb_multi_price}) }}</p>
+    </div>
+    <div class="sap-table-wrapper">
+      <table class="sap-table">
+        <thead>
+          <tr>
+            <th class="th-num">#</th>
+            <th>Material</th>
+            <th class="th-center">{{ 'revenue.article.total_qty'|trans }}</th>
+            <th>{{ 'revenue.anomalies.prices_found'|trans }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for line in linesMultiPrice %}
+            <tr class="sap-row {{ loop.index is odd ? 'row-odd' : 'row-even' }}">
+              <td class="td-num">{{ loop.index }}</td>
+              <td>{{ line.material }}</td>
+              <td class="text-center"><span class="qty-pill">{{ line.qty|lnum }}</span></td>
+              <td class="td-danger">{{ line.prices|map(p => p|lnum(2) ~ ' €')|join(' · ') }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+
+</div>
+
+{% endblock %}
+
+{% block javascripts %}
+<script>
+var I18N = {
+  qty:         {{ 'revenue.chart.qty'|trans|json_encode|raw }},
+  revenue:     {{ 'nav.revenue'|trans|json_encode|raw }},
+  revenueEur:  {{ 'revenue.chart.revenue_eur'|trans|json_encode|raw }},
+  tooltipQty:  {{ 'revenue.chart.tooltip_qty'|trans|json_encode|raw }},
+  tooltipRev:  {{ 'revenue.chart.tooltip_revenue'|trans|json_encode|raw }},
+  otherProjects: {{ 'revenue.project.other_projects'|trans|json_encode|raw }},
+  profit:        {{ 'revenue.profit.profit'|trans|json_encode|raw }},
+  loss:          {{ 'revenue.profit.loss'|trans|json_encode|raw }},
+  tooltipProfit: {{ 'revenue.profit.tooltip_profit'|trans|json_encode|raw }},
+  tooltipLoss:   {{ 'revenue.profit.tooltip_loss'|trans|json_encode|raw }},
+  numberLocale: {{ app.request.locale == 'en' ? '\'en-US\''|raw : '\'fr-FR\''|raw }}
+};
+
+/* ── Onglets ── */
+function showTab(name) {
+  document.querySelectorAll('.tab-panel').forEach(function (p) {
+    p.classList.toggle('active', p.id === 'tab-' + name);
+  });
+  document.querySelectorAll('.tab-btn').forEach(function (b) {
+    b.classList.toggle('active', b.dataset.tab === name);
+  });
+  if (name === 'weekly')  renderWeeklyChartOnce();
+  if (name === 'project') renderProjectChartOnce();
+  if (name === 'profit')  renderProfitChartOnce();
+}
+
+/* ── Recherche dynamique dans les tableaux ── */
+function filterTableRows(inputId, tbodyId, colIndexes, noMatchId) {
+  var input = document.getElementById(inputId);
+  var tbody = document.getElementById(tbodyId);
+  if (!input || !tbody) return;
+
+  var q    = input.value.toLowerCase().trim();
+  var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr.sap-row'));
+  var visible = 0;
+
+  rows.forEach(function (row) {
+    var cells = row.querySelectorAll('td');
+    var text  = colIndexes.map(function (i) {
+      return cells[i] ? cells[i].textContent.toLowerCase() : '';
+    }).join(' ');
+
+    var match = !q || text.indexOf(q) !== -1;
+    row.style.display = match ? '' : 'none';
+    if (match) {
+      visible++;
+      row.classList.toggle('row-odd', visible % 2 === 1);
+      row.classList.toggle('row-even', visible % 2 === 0);
+    }
+  });
+
+  var noMatch = noMatchId ? document.getElementById(noMatchId) : null;
+  if (noMatch) noMatch.style.display = visible === 0 ? '' : 'none';
+}
+
+/* ── Graphique : par semaine (rendu différé au premier affichage de l'onglet) ── */
+var weeklyChartRendered = false;
+function renderWeeklyChartOnce() {
+  if (weeklyChartRendered) return;
+  weeklyChartRendered = true;
+
+  var WEEKLY = JSON.parse(document.getElementById('weeklyDataJson').textContent);
+  var ctx = document.getElementById('revenueWeeklyChart');
+  if (!ctx || !WEEKLY.length) return;
+
+  var labels  = WEEKLY.map(function (w) { return 'S' + w.week; });
+  var dataQty = WEEKLY.map(function (w) { return w.qty; });
+  var dataRev = WEEKLY.map(function (w) { return w.revenue; });
+
+  new Chart(ctx, {
+    data: {
+      labels: labels,
+      datasets: [
+        {
+          type: 'bar', label: I18N.qty, data: dataQty,
+          backgroundColor: 'rgba(14, 165, 233, 0.75)', borderColor: '#0EA5E9',
+          borderWidth: 1, borderRadius: 4, yAxisID: 'yQty', order: 2,
+        },
+        {
+          type: 'line', label: I18N.revenue, data: dataRev,
+          borderColor: '#16A34A', backgroundColor: 'rgba(22, 163, 74, 0.10)',
+          fill: true, tension: 0.3, pointRadius: 5, pointBackgroundColor: '#16A34A',
+          pointHoverRadius: 7, yAxisID: 'yRevenue', order: 1,
+        }
+      ]
+    },
+    options: revenueChartOptions('#0EA5E9')
+  });
+}
+
+/* ── Graphique : par projet (rendu différé au premier affichage de l'onglet) ── */
+var projectChartRendered = false;
+function renderProjectChartOnce() {
+  if (projectChartRendered) return;
+  projectChartRendered = true;
+
+  var BY_PROJECT = JSON.parse(document.getElementById('projectDataJson').textContent);
+  var ctx = document.getElementById('revenueProjectChart');
+  if (!ctx || !BY_PROJECT.length) return;
+
+  var TOP_N = 10;
+  var top   = BY_PROJECT.slice(0, TOP_N);
+  var rest  = BY_PROJECT.slice(TOP_N);
+
+  var chartData = top.slice();
+  if (rest.length) {
+    var restQty = rest.reduce(function (s, p) { return s + p.qty; }, 0);
+    var restRev = rest.reduce(function (s, p) { return s + p.revenue; }, 0);
+    chartData.push({ project: I18N.otherProjects + ' (' + rest.length + ')', qty: restQty, revenue: restRev });
+  }
+
+  var labels  = chartData.map(function (p) { return p.project; });
+  var dataQty = chartData.map(function (p) { return p.qty; });
+  var dataRev = chartData.map(function (p) { return p.revenue; });
+
+  new Chart(ctx, {
+    data: {
+      labels: labels,
+      datasets: [
+        {
+          type: 'bar', label: I18N.qty, data: dataQty,
+          backgroundColor: 'rgba(14, 165, 233, 0.75)', borderColor: '#0EA5E9',
+          borderWidth: 1, borderRadius: 4, yAxisID: 'yQty', order: 2,
+        },
+        {
+          type: 'line', label: I18N.revenue, data: dataRev,
+          borderColor: '#16A34A', backgroundColor: 'rgba(22, 163, 74, 0.10)',
+          fill: true, tension: 0.3, pointRadius: 5, pointBackgroundColor: '#16A34A',
+          pointHoverRadius: 7, yAxisID: 'yRevenue', order: 1,
+        }
+      ]
+    },
+    options: revenueChartOptions('#0EA5E9', true)
+  });
+}
+
+/* ── Graphique : gain / perte par projet (rendu différé, 1 seul axe : Profit €) ── */
+var profitChartRendered = false;
+function renderProfitChartOnce() {
+  if (profitChartRendered) return;
+  var el = document.getElementById('profitDataJson');
+  if (!el) return;
+  profitChartRendered = true;
+
+  var BY_PROJECT = JSON.parse(el.textContent);
+  var ctx = document.getElementById('revenueProfitChart');
+  if (!ctx || !BY_PROJECT.length) return;
+
+  var labels  = BY_PROJECT.map(function (p) { return p.project; });
+  var data    = BY_PROJECT.map(function (p) { return p.profit; });
+  var colors  = data.map(function (v) { return v >= 0 ? '#16A34A' : '#DC2626'; });
+
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: I18N.profit,
+        data: data,
+        backgroundColor: colors,
+        borderRadius: 4,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: function (c) {
+              var v = c.raw;
+              var tag = v >= 0 ? I18N.tooltipProfit : I18N.tooltipLoss;
+              return ' ' + tag + ' : ' + Number(v).toLocaleString(I18N.numberLocale, { maximumFractionDigits: 2 }) + ' €';
+            }
+          }
+        }
+      },
+      scales: {
+        x: { grid: { display: false }, ticks: { autoSkip: false, maxRotation: 30, minRotation: 0 } },
+        y: {
+          beginAtZero: true,
+          title: { display: true, text: I18N.tooltipProfit + ' (€)', font: { weight: 'bold' } },
+          ticks: { callback: function (v) { return v >= 1000000 ? (v / 1000000).toFixed(1) + 'M€' : (v >= 1000 || v <= -1000 ? (v / 1000) + 'k€' : v + '€'); } },
+          grid: { color: 'rgba(0,0,0,.05)' }
+        }
+      }
+    }
+  });
+}
+
+/* ── Options Chart.js communes aux 2 courbes CA ── */
+function revenueChartOptions(qtyColor, rotateLabels) {
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          label: function (c) {
+            if (c.dataset.yAxisID === 'yQty') {
+              return ' 📦 ' + I18N.tooltipQty + ' : ' + Number(c.raw).toLocaleString(I18N.numberLocale);
+            }
+            return ' 💶 ' + I18N.tooltipRev + ' : ' + Number(c.raw).toLocaleString(I18N.numberLocale, { maximumFractionDigits: 2 }) + ' €';
+          }
+        }
+      }
+    },
+    scales: {
+      x: { grid: { display: false }, ticks: rotateLabels ? { autoSkip: false, maxRotation: 20, minRotation: 0 } : {} },
+      yQty: {
+        type: 'linear', position: 'left', beginAtZero: true,
+        title: { display: true, text: I18N.qty, color: qtyColor, font: { weight: 'bold' } },
+        ticks: { color: qtyColor, callback: function (v) { return v >= 1000 ? (v / 1000) + 'k' : v; } },
+        grid: { color: 'rgba(0,0,0,.05)' }
+      },
+      yRevenue: {
+        type: 'linear', position: 'right', beginAtZero: true,
+        title: { display: true, text: I18N.revenueEur, color: '#16A34A', font: { weight: 'bold' } },
+        ticks: {
+          color: '#16A34A',
+          callback: function (v) { return v >= 1000000 ? (v / 1000000).toFixed(1) + 'M€' : (v >= 1000 ? (v / 1000) + 'k€' : v + '€'); }
+        },
+        grid: { drawOnChartArea: false }
+      }
+    }
+  };
+}
+</script>
+{% endblock %}

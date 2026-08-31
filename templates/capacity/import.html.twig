@@ -1,0 +1,307 @@
+{% extends 'base.html.twig' %}
+{% block title %}{{ 'capacity.import.title'|trans }} — LEAR{% endblock %}
+{% block page_title %}{{ 'nav.capacity_planning'|trans }} — {{ 'common.import'|trans }}{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{{ path('capacity_dashboard') }}" class="btn-topbar">
+    <i class="fa-solid fa-gauge-high"></i> {{ 'capacity.import.view_dashboard'|trans }}
+  </a>
+  {% if stats.edi_raw_count > 0 %}
+  <form method="POST" action="{{ path('capacity_clear_edi') }}" id="clearEdiForm" style="display:inline">
+    <input type="hidden" name="_token" value="{{ csrf_token('clear_edi') }}">
+    <button type="button" class="btn-icon btn-icon-danger" title="{{ 'capacity.import.clear_edi'|trans }}"
+            onclick="confirmClearEdi()">
+      <i class="fa-solid fa-trash"></i> {{ 'capacity.import.clear_edi'|trans }}
+    </button>
+  </form>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+
+<div class="section-header">
+  <h2><i class="fa-solid fa-file-import"></i> {{ 'capacity.import.heading'|trans }}</h2>
+  <p>{{ 'capacity.import.sub'|trans|raw }}</p>
+</div>
+
+{# ── Database status ── #}
+<div class="cap-status-bar">
+  <div class="cap-status-item {% if stats.routing_count > 0 %}cap-ok{% else %}cap-empty{% endif %}">
+    <i class="fa-solid fa-{% if stats.routing_count > 0 %}circle-check{% else %}circle-xmark{% endif %}"></i>
+    <div>
+      <strong>ROUTING (PPH)</strong>
+      <span>{{ stats.routing_count > 0 ? stats.routing_count ~ ' ' ~ 'capacity.import.rows_in_db'|trans : 'common.no_data'|trans }}</span>
+    </div>
+  </div>
+  <div class="cap-status-item {% if stats.edi_raw_count > 0 %}cap-ok{% elseif stats.edi_count > 0 %}cap-warn{% else %}cap-empty{% endif %}">
+    <i class="fa-solid fa-{% if stats.edi_raw_count > 0 or stats.edi_count > 0 %}circle-check{% else %}circle-xmark{% endif %}"></i>
+    <div>
+      <strong>{{ 'capacity.import.edi_table'|trans }}</strong>
+      <span>
+        {% if stats.edi_raw_count > 0 %}
+          {{ 'capacity.import.edi_summary'|trans({'%articles%': stats.edi_materials, '%weeks%': stats.edi_weeks|default(0)}) }}
+        {% elseif stats.edi_count > 0 %}
+          {{ 'capacity.import.edi_legacy'|trans({'%count%': stats.edi_count}) }}
+        {% else %}
+          {{ 'common.no_data'|trans }}
+        {% endif %}
+      </span>
+    </div>
+  </div>
+</div>
+
+{# ── Import form ── #}
+<form method="POST" enctype="multipart/form-data" id="importForm">
+
+  <div class="imp2-grid imp2-grid-3">
+
+    {# ─── ROUTING file ─── #}
+    <div class="imp2-card">
+      <div class="imp2-card-header" style="background:linear-gradient(135deg,#1A3A5C,#0D2840)">
+        <div class="imp2-card-icon"><i class="fa-solid fa-gears"></i></div>
+        <div>
+          <div class="imp2-card-title">{{ 'capacity.import.routing_file'|trans }}</div>
+          <div class="imp2-card-sub">{{ 'capacity.import.routing_file_sub'|trans }}</div>
+        </div>
+      </div>
+      <div class="imp2-card-body">
+        <div class="imp2-drop" id="dropRouting"
+             ondragover="onDragOver(event,'dropRouting')"
+             ondragleave="onDragLeave(event,'dropRouting')"
+             ondrop="onDrop(event,'routing_file','dropRouting')">
+          <div id="idleRouting" class="imp2-drop-idle">
+            <i class="fa-solid fa-file-excel imp2-drop-ico"></i>
+            <span class="imp2-drop-hint">{{ 'capacity.import.drop_here'|trans }}</span>
+          </div>
+          <div id="selRouting" class="imp2-drop-sel" style="display:none">
+            <i class="fa-solid fa-circle-check imp2-drop-ico-ok"></i>
+            <div class="imp2-drop-info">
+              <strong id="lblRouting">—</strong>
+              <span id="sizeRouting">—</span>
+            </div>
+            <button type="button" class="imp2-clear" onclick="clearFile('routing_file','dropRouting','idleRouting','selRouting','btnRouting')">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        </div>
+        <label for="routing_file" class="imp2-browse-btn" id="btnRouting">
+          <i class="fa-solid fa-folder-open"></i> {{ 'capacity.import.choose_routing'|trans }}
+        </label>
+        <input type="file" name="routing_file" id="routing_file" accept=".xlsx,.xls" style="display:none"
+               onchange="onFileChange('routing_file','dropRouting','idleRouting','selRouting','lblRouting','sizeRouting','btnRouting')">
+        <div class="imp2-cols-hint">
+          <div class="imp2-col-row"><span class="imp2-col-tag">B</span> Material</div>
+          <div class="imp2-col-row"><span class="imp2-col-tag">F</span> PPH</div>
+          <div class="imp2-col-row"><span class="imp2-col-tag">I</span> Short Text</div>
+          <div class="imp2-col-row"><span class="imp2-col-tag">J</span> Work Center</div>
+        </div>
+      </div>
+    </div>
+
+    {# ─── EDI file ─── #}
+    <div class="imp2-card">
+      <div class="imp2-card-header" style="background:linear-gradient(135deg,#1B5E20,#2E7D32)">
+        <div class="imp2-card-icon"><i class="fa-solid fa-chart-line"></i></div>
+        <div>
+          <div class="imp2-card-title">{{ 'capacity.import.edi_file'|trans }}</div>
+          <div class="imp2-card-sub">{{ 'capacity.import.edi_file_sub'|trans }}</div>
+        </div>
+      </div>
+      <div class="imp2-card-body">
+        <div class="imp2-drop" id="dropEdi"
+             ondragover="onDragOver(event,'dropEdi')"
+             ondragleave="onDragLeave(event,'dropEdi')"
+             ondrop="onDrop(event,'edi_file','dropEdi')">
+          <div id="idleEdi" class="imp2-drop-idle">
+            <i class="fa-solid fa-file-excel imp2-drop-ico"></i>
+            <span class="imp2-drop-hint">{{ 'capacity.import.drop_here'|trans }}</span>
+          </div>
+          <div id="selEdi" class="imp2-drop-sel" style="display:none">
+            <i class="fa-solid fa-circle-check imp2-drop-ico-ok"></i>
+            <div class="imp2-drop-info">
+              <strong id="lblEdi">—</strong>
+              <span id="sizeEdi">—</span>
+            </div>
+            <button type="button" class="imp2-clear" onclick="clearFile('edi_file','dropEdi','idleEdi','selEdi','btnEdi')">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        </div>
+        <label for="edi_file" class="imp2-browse-btn imp2-browse-green" id="btnEdi">
+          <i class="fa-solid fa-folder-open"></i> {{ 'capacity.import.choose_edi'|trans }}
+        </label>
+        <input type="file" name="edi_file" id="edi_file" accept=".xlsx,.xls" style="display:none"
+               onchange="onFileChange('edi_file','dropEdi','idleEdi','selEdi','lblEdi','sizeEdi','btnEdi')">
+        <div class="imp2-cols-hint">
+          <div class="imp2-col-row"><span class="imp2-col-tag">A</span> Root Material</div>
+          <div class="imp2-col-row"><span class="imp2-col-tag">B</span> Project Name</div>
+          <div class="imp2-col-row"><span class="imp2-col-tag imp2-col-tag-g">F→R</span> Weeks</div>
+          <div class="imp2-col-row"><span class="imp2-col-tag">E</span> Backlog</div>
+        </div>
+      </div>
+    </div>
+
+    {# ─── Summary file (N of machines) ─── #}
+    <div class="imp2-card">
+      <div class="imp2-card-header" style="background:linear-gradient(135deg,#D0021B,#A50116)">
+        <div class="imp2-card-icon"><i class="fa-solid fa-table"></i></div>
+        <div>
+          <div class="imp2-card-title">{{ 'capacity.import.summary_file'|trans }}</div>
+          <div class="imp2-card-sub">{{ 'capacity.import.summary_file_sub'|trans }}</div>
+        </div>
+      </div>
+      <div class="imp2-card-body">
+        <div class="imp2-drop" id="dropSummary"
+             ondragover="onDragOver(event,'dropSummary')"
+             ondragleave="onDragLeave(event,'dropSummary')"
+             ondrop="onDrop(event,'summary_file','dropSummary')">
+          <div id="idleSummary" class="imp2-drop-idle">
+            <i class="fa-solid fa-file-excel imp2-drop-ico"></i>
+            <span class="imp2-drop-hint">{{ 'capacity.import.drop_here'|trans }}</span>
+          </div>
+          <div id="selSummary" class="imp2-drop-sel" style="display:none">
+            <i class="fa-solid fa-circle-check imp2-drop-ico-ok"></i>
+            <div class="imp2-drop-info">
+              <strong id="lblSummary">—</strong>
+              <span id="sizeSummary">—</span>
+            </div>
+            <button type="button" class="imp2-clear" onclick="clearFile('summary_file','dropSummary','idleSummary','selSummary','btnSummary')">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        </div>
+        <label for="summary_file" class="imp2-browse-btn imp2-browse-red" id="btnSummary">
+          <i class="fa-solid fa-folder-open"></i> {{ 'capacity.import.choose_summary'|trans }}
+        </label>
+        <input type="file" name="summary_file" id="summary_file" accept=".xlsx,.xls" style="display:none"
+               onchange="onFileChange('summary_file','dropSummary','idleSummary','selSummary','lblSummary','sizeSummary','btnSummary')">
+        <div class="imp2-cols-hint">
+          <div class="imp2-col-row"><span class="imp2-col-tag imp2-col-tag-r">Process</span> Process name</div>
+          <div class="imp2-col-row"><span class="imp2-col-tag imp2-col-tag-r">Cost ctr</span> SHB-SE01…</div>
+          <div class="imp2-col-row"><span class="imp2-col-tag imp2-col-tag-r">N mach.</span> 18, 42, 5…</div>
+          <div class="imp2-col-row"><span class="imp2-col-tag imp2-col-tag-r">Sheet</span> Summary_ Hall 1</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  {# ── Submit button ── #}
+  <div class="imp2-submit-row">
+    <div class="imp2-submit-info" id="submitInfo">
+      <i class="fa-solid fa-circle-info"></i>
+      {{ 'capacity.import.select_one'|trans }}
+    </div>
+    <button type="submit" class="btn-imp2-submit" id="importBtn" disabled>
+      <i class="fa-solid fa-rocket" id="importBtnIcon"></i>
+      <span id="importBtnLabel">{{ 'capacity.import.launch'|trans }}</span>
+    </button>
+    <p class="imp2-note">
+      {{ 'capacity.import.note'|trans }}
+    </p>
+  </div>
+
+</form>
+{% endblock %}
+
+{% block javascripts %}
+<script>
+var I18N = {
+  change:       {{ 'capacity.import.change_file'|trans|json_encode|raw }},
+  chooseFile:   {{ 'capacity.import.choose_file_prefix'|trans|json_encode|raw }},
+  badFormat:    {{ 'revenue.import.bad_format'|trans|json_encode|raw }},
+  selected:     {{ 'capacity.import.selected'|trans|json_encode|raw }},
+  selectOne:    {{ 'capacity.import.select_one'|trans|json_encode|raw }},
+  importing:    {{ 'revenue.import.importing'|trans|json_encode|raw }},
+  confirmClear: {{ 'capacity.import.confirm_clear_edi'|trans|json_encode|raw }}
+};
+
+function formatSize(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+  return (b/1048576).toFixed(2) + ' MB';
+}
+function g(id) { return document.getElementById(id); }
+
+function showFile(inputId, dropId, idleId, selId, lblId, sizeId, btnId) {
+  var input = g(inputId);
+  if (!input || !input.files.length) return;
+  var file = input.files[0];
+  g(idleId).style.display = 'none';
+  g(selId).style.display  = '';
+  g(dropId).classList.add('imp2-drop-ok');
+  g(lblId).textContent  = file.name;
+  g(sizeId).textContent = formatSize(file.size);
+  g(btnId).innerHTML    = '<i class="fa-solid fa-folder-open"></i> ' + I18N.change;
+  updateSubmit();
+}
+
+function clearFile(inputId, dropId, idleId, selId, btnId) {
+  var input = g(inputId);
+  if (input) input.value = '';
+  g(idleId).style.display = '';
+  g(selId).style.display  = 'none';
+  g(dropId).classList.remove('imp2-drop-ok');
+  var labels = {'routing_file':'ROUTING','edi_file':'EDI','summary_file':'Summary'};
+  g(btnId).innerHTML = '<i class="fa-solid fa-folder-open"></i> ' + I18N.chooseFile + ' ' + (labels[inputId]||'') + '…';
+  updateSubmit();
+}
+
+function onFileChange(inputId, dropId, idleId, selId, lblId, sizeId, btnId) {
+  showFile(inputId, dropId, idleId, selId, lblId, sizeId, btnId);
+}
+
+function onDragOver(e, dropId) { e.preventDefault(); g(dropId).classList.add('imp2-drop-drag'); }
+function onDragLeave(e, dropId) { if (!g(dropId).contains(e.relatedTarget)) g(dropId).classList.remove('imp2-drop-drag'); }
+function onDrop(e, inputId, dropId) {
+  e.preventDefault();
+  g(dropId).classList.remove('imp2-drop-drag');
+  var files = e.dataTransfer.files;
+  if (!files.length) return;
+  if (!files[0].name.match(/\.(xlsx|xls)$/i)) { alert(I18N.badFormat); return; }
+  var input = g(inputId);
+  try { var dt = new DataTransfer(); dt.items.add(files[0]); input.files = dt.files; } catch(x){}
+  var map = {
+    'routing_file':   ['dropRouting','idleRouting','selRouting','lblRouting','sizeRouting','btnRouting'],
+    'edi_file':       ['dropEdi','idleEdi','selEdi','lblEdi','sizeEdi','btnEdi'],
+    'summary_file':   ['dropSummary','idleSummary','selSummary','lblSummary','sizeSummary','btnSummary'],
+    'structure_file': ['dropStructure','idleStructure','selStructure','lblStructure','sizeStructure','btnStructure'],
+  };
+  var m = map[inputId];
+  if (m) showFile(inputId, m[0], m[1], m[2], m[3], m[4], m[5]);
+}
+
+function updateSubmit() {
+  var hasR  = g('routing_file')   && g('routing_file').files.length   > 0;
+  var hasE  = g('edi_file')       && g('edi_file').files.length       > 0;
+  var hasS  = g('summary_file')   && g('summary_file').files.length   > 0;
+  var hasSt = g('structure_file') && g('structure_file') !== null && g('structure_file').files.length > 0;
+  var btn   = g('importBtn');
+  btn.disabled = !(hasR || hasE || hasS || hasSt);
+  var parts = [];
+  if (hasR)  parts.push('ROUTING');
+  if (hasS)  parts.push('Summary');
+  if (hasE)  parts.push('EDI');
+  if (hasSt) parts.push('Structure');
+  var info = g('submitInfo');
+  if (parts.length) {
+    info.innerHTML = '<i class="fa-solid fa-circle-check" style="color:#2E7D32"></i> ' + parts.join(' + ') + ' ' + I18N.selected;
+  } else {
+    info.innerHTML = '<i class="fa-solid fa-circle-info"></i> ' + I18N.selectOne;
+  }
+}
+
+g('importForm').addEventListener('submit', function() {
+  var btn = g('importBtn');
+  btn.disabled = true;
+  g('importBtnIcon').className = 'fa-solid fa-spinner fa-spin';
+  g('importBtnLabel').textContent = I18N.importing;
+});
+
+function confirmClearEdi() {
+  if (confirm(I18N.confirmClear)) {
+    document.getElementById('clearEdiForm').submit();
+  }
+}
+</script>
+{% endblock %}

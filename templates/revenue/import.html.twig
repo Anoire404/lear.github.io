@@ -1,0 +1,218 @@
+{% extends 'base.html.twig' %}
+{% block title %}{{ 'revenue.import.title'|trans }} — LEAR{% endblock %}
+{% block page_title %}{{ 'nav.revenue'|trans }} — {{ 'common.import'|trans }}{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{{ path('revenue_dashboard') }}" class="btn-topbar">
+    <i class="fa-solid fa-euro-sign"></i> {{ 'revenue.import.view_table'|trans }}
+  </a>
+{% endblock %}
+
+{% block content %}
+
+<div class="section-header">
+  <h2><i class="fa-solid fa-file-import"></i> {{ 'revenue.import.heading'|trans }}</h2>
+  <p>{{ 'revenue.import.sub'|trans|raw }}</p>
+</div>
+
+<div class="cap-status-bar">
+  <div class="cap-status-item {% if count > 0 %}cap-ok{% else %}cap-empty{% endif %}">
+    <i class="fa-solid fa-{% if count > 0 %}circle-check{% else %}circle-xmark{% endif %}"></i>
+    <div>
+      <strong>{{ 'revenue.import.table_label'|trans }}</strong>
+      <span>{{ count > 0 ? count ~ ' ' ~ 'revenue.import.articles_in_db'|trans : 'common.no_data_short'|trans }}</span>
+    </div>
+  </div>
+  <div class="cap-status-item {% if costCount > 0 %}cap-ok{% else %}cap-empty{% endif %}">
+    <i class="fa-solid fa-{% if costCount > 0 %}circle-check{% else %}circle-xmark{% endif %}"></i>
+    <div>
+      <strong>{{ 'revenue.import.cost_table_label'|trans }}</strong>
+      <span>{{ costCount > 0 ? costCount ~ ' ' ~ 'revenue.import.articles_in_db'|trans : 'common.no_data_short'|trans }}</span>
+    </div>
+  </div>
+</div>
+
+<form method="POST" enctype="multipart/form-data" id="importForm">
+
+  <div class="imp2-grid imp2-grid-3">
+    <div class="imp2-card">
+      <div class="imp2-card-header" style="background:linear-gradient(135deg,#7B1FA2,#4A148C)">
+        <div class="imp2-card-icon"><i class="fa-solid fa-tag"></i></div>
+        <div>
+          <div class="imp2-card-title">{{ 'revenue.import.price_file'|trans }}</div>
+          <div class="imp2-card-sub">{{ 'revenue.import.price_file_sub'|trans }}</div>
+        </div>
+      </div>
+      <div class="imp2-card-body">
+        <div class="imp2-drop" id="dropPrice"
+             ondragover="onDragOver(event,'dropPrice')"
+             ondragleave="onDragLeave(event,'dropPrice')"
+             ondrop="onDrop(event,'price_file','dropPrice')">
+          <div id="idlePrice" class="imp2-drop-idle">
+            <i class="fa-solid fa-file-excel imp2-drop-ico"></i>
+            <span class="imp2-drop-hint">{{ 'revenue.import.drop_here'|trans }}</span>
+          </div>
+          <div id="selPrice" class="imp2-drop-sel" style="display:none">
+            <i class="fa-solid fa-circle-check imp2-drop-ico-ok"></i>
+            <div class="imp2-drop-info">
+              <strong id="lblPrice">—</strong>
+              <span id="sizePrice">—</span>
+            </div>
+            <button type="button" class="imp2-clear" onclick="clearFile('price_file','dropPrice','idlePrice','selPrice','btnPrice')">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        </div>
+        <label for="price_file" class="imp2-browse-btn" id="btnPrice">
+          <i class="fa-solid fa-folder-open"></i> {{ 'revenue.import.choose_file'|trans }}
+        </label>
+        <input type="file" name="price_file" id="price_file" accept=".xlsx,.xls" style="display:none"
+               onchange="onFileChange('price_file','dropPrice','idlePrice','selPrice','lblPrice','sizePrice','btnPrice')">
+        <div class="imp2-cols-hint">
+          <div class="imp2-col-row"><span class="imp2-col-tag">E</span> Material</div>
+          <div class="imp2-col-row"><span class="imp2-col-tag">G</span> Amount</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="imp2-card">
+      <div class="imp2-card-header" style="background:linear-gradient(135deg,#B71C1C,#7A0000)">
+        <div class="imp2-card-icon"><i class="fa-solid fa-coins"></i></div>
+        <div>
+          <div class="imp2-card-title">{{ 'revenue.import.cost_file'|trans }}</div>
+          <div class="imp2-card-sub">{{ 'revenue.import.cost_file_sub'|trans }}</div>
+        </div>
+      </div>
+      <div class="imp2-card-body">
+        <div class="imp2-drop" id="dropCost"
+             ondragover="onDragOver(event,'dropCost')"
+             ondragleave="onDragLeave(event,'dropCost')"
+             ondrop="onDrop(event,'cost_file','dropCost')">
+          <div id="idleCost" class="imp2-drop-idle">
+            <i class="fa-solid fa-file-excel imp2-drop-ico"></i>
+            <span class="imp2-drop-hint">{{ 'revenue.import.drop_here'|trans }}</span>
+          </div>
+          <div id="selCost" class="imp2-drop-sel" style="display:none">
+            <i class="fa-solid fa-circle-check imp2-drop-ico-ok"></i>
+            <div class="imp2-drop-info">
+              <strong id="lblCost">—</strong>
+              <span id="sizeCost">—</span>
+            </div>
+            <button type="button" class="imp2-clear" onclick="clearFile('cost_file','dropCost','idleCost','selCost','btnCost')">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        </div>
+        <label for="cost_file" class="imp2-browse-btn" id="btnCost">
+          <i class="fa-solid fa-folder-open"></i> {{ 'revenue.import.choose_file'|trans }}
+        </label>
+        <input type="file" name="cost_file" id="cost_file" accept=".xlsx,.xls" style="display:none"
+               onchange="onFileChange('cost_file','dropCost','idleCost','selCost','lblCost','sizeCost','btnCost')">
+        <div class="imp2-cols-hint">
+          <div class="imp2-col-row"><span class="imp2-col-tag">Material</span></div>
+          <div class="imp2-col-row"><span class="imp2-col-tag">Costing result</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="imp2-submit-row">
+    <div class="imp2-submit-info" id="submitInfo">
+      <i class="fa-solid fa-circle-info"></i>
+      {{ 'revenue.import.select_to_activate'|trans }}
+    </div>
+    <button type="submit" class="btn-imp2-submit" id="importBtn" disabled>
+      <i class="fa-solid fa-rocket" id="importBtnIcon"></i>
+      <span id="importBtnLabel">{{ 'common.import'|trans }}</span>
+    </button>
+    <p class="imp2-note">
+      {{ 'revenue.import.replace_note'|trans }}
+    </p>
+  </div>
+
+</form>
+{% endblock %}
+
+{% block javascripts %}
+<script>
+var I18N = {
+  change:        {{ 'revenue.import.change_file'|trans|json_encode|raw }},
+  chooseFile:    {{ 'revenue.import.choose_file'|trans|json_encode|raw }},
+  badFormat:     {{ 'revenue.import.bad_format'|trans|json_encode|raw }},
+  fileSelected:  {{ 'revenue.import.file_selected'|trans|json_encode|raw }},
+  selectFile:    {{ 'revenue.import.select_to_activate'|trans|json_encode|raw }},
+  importing:     {{ 'revenue.import.importing'|trans|json_encode|raw }}
+};
+
+function formatSize(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+  return (b/1048576).toFixed(2) + ' MB';
+}
+function g(id) { return document.getElementById(id); }
+
+function showFile(inputId, dropId, idleId, selId, lblId, sizeId, btnId) {
+  var input = g(inputId);
+  if (!input || !input.files.length) return;
+  var file = input.files[0];
+  g(idleId).style.display = 'none';
+  g(selId).style.display  = '';
+  g(dropId).classList.add('imp2-drop-ok');
+  g(lblId).textContent  = file.name;
+  g(sizeId).textContent = formatSize(file.size);
+  g(btnId).innerHTML    = '<i class="fa-solid fa-folder-open"></i> ' + I18N.change;
+  updateSubmit();
+}
+
+function clearFile(inputId, dropId, idleId, selId, btnId) {
+  var input = g(inputId);
+  if (input) input.value = '';
+  g(idleId).style.display = '';
+  g(selId).style.display  = 'none';
+  g(dropId).classList.remove('imp2-drop-ok');
+  g(btnId).innerHTML = '<i class="fa-solid fa-folder-open"></i> ' + I18N.chooseFile;
+  updateSubmit();
+}
+
+function onFileChange(inputId, dropId, idleId, selId, lblId, sizeId, btnId) {
+  showFile(inputId, dropId, idleId, selId, lblId, sizeId, btnId);
+}
+
+function onDragOver(e, dropId) { e.preventDefault(); g(dropId).classList.add('imp2-drop-drag'); }
+function onDragLeave(e, dropId) { if (!g(dropId).contains(e.relatedTarget)) g(dropId).classList.remove('imp2-drop-drag'); }
+function onDrop(e, inputId, dropId) {
+  e.preventDefault();
+  g(dropId).classList.remove('imp2-drop-drag');
+  var files = e.dataTransfer.files;
+  if (!files.length) return;
+  if (!files[0].name.match(/\.(xlsx|xls)$/i)) { alert(I18N.badFormat); return; }
+  var input = g(inputId);
+  try { var dt = new DataTransfer(); dt.items.add(files[0]); input.files = dt.files; } catch(x){}
+  var map = {
+    'price_file': ['dropPrice','idlePrice','selPrice','lblPrice','sizePrice','btnPrice'],
+    'cost_file':  ['dropCost','idleCost','selCost','lblCost','sizeCost','btnCost'],
+  };
+  var m = map[inputId];
+  if (m) showFile(inputId, m[0], m[1], m[2], m[3], m[4], m[5]);
+}
+
+function updateSubmit() {
+  var hasPrice = g('price_file') && g('price_file').files.length > 0;
+  var hasCost  = g('cost_file')  && g('cost_file').files.length  > 0;
+  var hasFile  = hasPrice || hasCost;
+  var btn = g('importBtn');
+  btn.disabled = !hasFile;
+  var info = g('submitInfo');
+  info.innerHTML = hasFile
+    ? '<i class="fa-solid fa-circle-check" style="color:#2E7D32"></i> ' + I18N.fileSelected
+    : '<i class="fa-solid fa-circle-info"></i> ' + I18N.selectFile;
+}
+
+g('importForm').addEventListener('submit', function() {
+  var btn = g('importBtn');
+  btn.disabled = true;
+  g('importBtnIcon').className = 'fa-solid fa-spinner fa-spin';
+  g('importBtnLabel').textContent = I18N.importing;
+});
+</script>
+{% endblock %}
